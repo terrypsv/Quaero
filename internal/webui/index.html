@@ -1491,6 +1491,10 @@ var CLONE_ERRORS = {
   jeton_sans_acces: function (r) { return "Ton jeton n'a pas accès à « " + r + " ». Donne-lui la lecture de ce dépôt, ou analyse son dossier."; },
   introuvable: function (r) { return "« " + r + " » n'existe pas, ou ton jeton ne le voit pas."; },
   jeton_refuse: function () { return "GitHub refuse ton jeton, expiré ou révoqué. Remplace-le avec quaero -save-token."; },
+  git_ancien: function () { return "Ton git est trop ancien pour cloner un dépôt tiers sans risque. Mets-le à jour, ou analyse un dossier déjà cloné."; },
+  git_illisible: function () { return "La version de git ne se lit pas. Vérifie son installation."; },
+  trop_grand: function (r) { return "« " + r + " » est trop grand pour être cloné d'ici. Clone-le toi-même, puis analyse son dossier."; },
+  clone_lent: function (r) { return "Le clone de « " + r + " » prenait trop de temps, il a été arrêté. Clone-le toi-même, puis analyse son dossier."; },
   reseau: function () { return "github.com ne répond pas. Vérifie ta connexion."; }
 };
 

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -89,6 +90,24 @@ type osvSource struct {
 type osvPackage struct {
 	Package         osvPkgInfo `json:"package"`
 	Vulnerabilities []osvVuln  `json:"vulnerabilities"`
+	Groups          []osvGroup `json:"groups"`
+}
+
+// osvGroup reunit les identifiants d'une meme vulnerabilite, avec la plus haute
+// note CVSS publiee pour elle.
+type osvGroup struct {
+	IDs         []string `json:"ids"`
+	MaxSeverity string   `json:"max_severity"`
+}
+
+// score rend la note CVSS publiee de la vulnerabilite id, ou "".
+func (p osvPackage) score(id string) string {
+	for _, g := range p.Groups {
+		if slices.Contains(g.IDs, id) {
+			return g.MaxSeverity
+		}
+	}
+	return ""
 }
 
 type osvPkgInfo struct {
@@ -214,7 +233,11 @@ func parseOSVAt(raw []byte, root string) ([]finding.Finding, error) {
 		res.Source.Path = relTo(root, res.Source.Path)
 		for _, pkg := range res.Packages {
 			for _, v := range pkg.Vulnerabilities {
-				out = append(out, projectOSV(res.Source, pkg.Package, v))
+				f := projectOSV(res.Source, pkg.Package, v)
+				if score := pkg.score(v.ID); score != "" {
+					f.Evidence = append(f.Evidence, finding.Evidence{Type: EvidenceCVSS, Data: score})
+				}
+				out = append(out, f)
 			}
 		}
 	}
@@ -237,7 +260,7 @@ func projectOSV(src osvSource, pkg osvPkgInfo, v osvVuln) finding.Finding {
 		Description: v.Details,
 		Category:    Category,
 		// Pas d'atteignabilite ici: dependance vulnerable declaree, gravite
-		// medium par defaut. govulncheck releve le Go atteignable a high.
+		// medium en attendant la note publiee (voir publishedSeverity).
 		Severity:    finding.SeverityMedium,
 		Status:      finding.StatusReview,
 		Target:      &finding.Target{Type: "dependency", Identifier: dep},

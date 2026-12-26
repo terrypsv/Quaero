@@ -150,6 +150,14 @@ de ce qui tient.
       commandes de mise à jour pour les dépendances
 - [x] Comparaison avec l'analyse précédente du même dépôt (corrigés,
       nouveaux)
+- [x] Clone d'un dépôt tiers borné en taille et en durée, liens symboliques
+      neutralisés, modules Go pris au seul proxy officiel, version minimale de
+      git
+- [x] Annotations et fichiers d'exclusion d'un dépôt tiers ignorés, fichiers
+      non analysés comptés et nommés
+- [x] Gravité des vulnérabilités publiées tirée de leur note CVSS
+- [x] Recherche du sujet sans le mot de genre, classement qui recule les dépôts
+      hors sujet et ceux que personne n'a encore éprouvés
 - [ ] Décisions de tri aussi sur les dépendances vulnérables
 - [ ] Bac à sable d'exécution pour analyser un dépôt tiers non fiable
 - [ ] En dernier recours seulement, tri assisté par un modèle de langage

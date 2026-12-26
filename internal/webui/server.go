@@ -458,23 +458,24 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 			if p == 1 {
 				queries = append(queries, st.Query)
 			}
-			if stTotal > total {
+			if stTotal > total && !st.Wide {
 				total = stTotal
 			}
 			for i := range stRepos {
+				weight := st.Weight * place((p-1)*limit+i)
 				key := stRepos[i].FullName
 				existing, seen := merged[key]
 				if !seen {
 					copied := stRepos[i]
 					copied.FoundBy = []string{st.Label}
-					copied.Agreement = st.Weight
+					copied.Agreement = weight
 					merged[key] = &copied
 					order = append(order, key)
 					continue
 				}
 				if p == 1 || !slices.Contains(existing.FoundBy, st.Label) {
 					existing.FoundBy = append(existing.FoundBy, st.Label)
-					existing.Agreement += st.Weight
+					existing.Agreement += weight
 				}
 			}
 			// Une page incomplete est la derniere: en demander une autre
@@ -590,6 +591,14 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, result)
+}
+
+// place pese un depot selon son rang dans la reponse de GitHub, de deux pour le
+// premier a un peu plus d'un pour les derniers. GitHub lit le README et les
+// usages, que Quaero ne voit pas: fusionner les listes sans garder leur ordre
+// jetait cette information.
+func place(position int) float64 {
+	return 1 + 1/(1+float64(position)/5)
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

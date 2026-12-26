@@ -77,6 +77,7 @@ quaero -scan owner/repo                      audite un dépôt GitHub
 quaero -scan C:\chemin\du\projet             audite un dossier
 quaero -scan owner/repo -scan-json r.json    garde le rapport
 quaero -scan owner/repo -scan-timeout 30m    délai maximal par moteur (15 min par défaut)
+quaero -scan C:\chemin -untrusted            traite un dossier comme un dépôt tiers
 quaero -advisory r.json -finding <id>        prépare un brouillon de signalement
 quaero -advisory r.json -finding <id> -advisory-out brouillon.md
                                              écrit le brouillon dans un fichier

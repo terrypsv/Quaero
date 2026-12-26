@@ -33,20 +33,61 @@ func TestDeepModeAsksSeveralWays(t *testing.T) {
 		t.Fatalf("mode approfondi = %d requetes, want au moins 4: %v", len(got), labels(got))
 	}
 
-	var hasName, hasDesc, hasExact bool
+	var hasName, hasSubject, hasExact bool
 	for _, s := range got {
 		if strings.Contains(s.Query, "in:name") {
 			hasName = true
 		}
-		if strings.Contains(s.Query, "in:description") {
-			hasDesc = true
+		if strings.HasPrefix(s.Query, "yaml language:Go") {
+			hasSubject = true
 		}
 		if strings.Contains(s.Query, `"yaml parser"`) {
 			hasExact = true
 		}
 	}
-	if !hasName || !hasDesc || !hasExact {
-		t.Errorf("formulations manquantes: nom=%v description=%v exacte=%v", hasName, hasDesc, hasExact)
+	if !hasName || !hasSubject || !hasExact {
+		t.Errorf("formulations manquantes: nom=%v sujet=%v exacte=%v", hasName, hasSubject, hasExact)
+	}
+}
+
+// Sans mot de genre a retirer, la description garde sa formulation.
+func TestDescriptionSansMotDeGenre(t *testing.T) {
+	for _, s := range Strategies(model.Intent{Terms: []string{"ssh", "honeypot"}}, true) {
+		if strings.Contains(s.Query, "in:description") {
+			return
+		}
+	}
+	t.Error("formulation sur la description absente")
+}
+
+// Le sujet demande a GitHub est le mot distinctif: topic:scanner ramene des
+// scanners radio quand on cherche des secrets.
+func TestSujetEstLeMotDistinctif(t *testing.T) {
+	got := Strategies(model.Intent{Terms: []string{"scanner", "secrets"}, Language: "Go"}, true)
+	var queries []string
+	for _, s := range got {
+		queries = append(queries, s.Query)
+	}
+	all := strings.Join(queries, "\n")
+	if !strings.Contains(all, "topic:secrets") || strings.Contains(all, "topic:scanner") {
+		t.Errorf("sujet attendu secrets:\n%s", all)
+	}
+	// Le cout affiche par la page est de cinq requetes.
+	if len(got) > 5 {
+		t.Errorf("%d requetes, 5 au plus", len(got))
+	}
+}
+
+func TestSubject(t *testing.T) {
+	for _, c := range []struct{ in, want []string }{
+		{[]string{"scanner", "secrets"}, []string{"secrets"}},
+		{[]string{"yaml"}, []string{"yaml"}},
+		{[]string{"scanner"}, []string{"scanner"}},
+		{[]string{"fast", "parser"}, []string{"fast", "parser"}},
+	} {
+		if got := Subject(c.in); strings.Join(got, " ") != strings.Join(c.want, " ") {
+			t.Errorf("Subject(%v) = %v, attendu %v", c.in, got, c.want)
+		}
 	}
 }
 

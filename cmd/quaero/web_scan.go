@@ -29,6 +29,11 @@ func webScan(token string) webui.ScanFunc {
 			dir, label, untrusted = clone, "github.com/"+t.Repo.String(), true
 		}
 
+		muzzled, err := quiet(dir, untrusted)
+		if err != nil {
+			return nil, err
+		}
+
 		stage(webui.StageAnalyse)
 		opt := codescan.Options{Timeout: codescan.DefaultTimeout, Untrusted: untrusted}
 		rep, err := codescan.RunWith(ctx, dir, version, opt, selectScanners(dir)...)
@@ -37,6 +42,7 @@ func webScan(token string) webui.ScanFunc {
 		}
 		rep.Run.Context["cible"] = label
 		stampMachine(rep)
+		stampMuzzles(rep, muzzled)
 		if commit := headCommit(ctx, dir); commit != "" {
 			rep.Run.Context["commit"] = commit
 		}

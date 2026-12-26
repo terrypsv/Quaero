@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -39,6 +40,11 @@ import (
 func cloneArgs(url, dir string) []string {
 	return []string{
 		"-c", "core.hooksPath=",
+		// Un lien versionne vers un fichier du poste devient un petit fichier
+		// texte: aucun moteur ne peut le suivre.
+		"-c", "core.symlinks=false",
+		"-c", "core.fsmonitor=false",
+		"-c", "submodule.recurse=false",
 		"-c", "protocol.allow=never",
 		"-c", "protocol.https.allow=always",
 		"-c", "protocol.file.allow=never",
@@ -121,6 +127,9 @@ func cloneRepo(ctx context.Context, ref repo.Ref, token string) (string, func(),
 	if err != nil {
 		return "", func() {}, &cloneFailure{code: "git_absent", msg: "git introuvable. L'installer, ou analyser un dossier deja clone avec -scan <chemin>"}
 	}
+	if err := checkGit(ctx, git); err != nil {
+		return "", func() {}, err
+	}
 	return cloneWith(ctx, git, ref, token)
 }
 
@@ -131,6 +140,8 @@ func cloneWith(ctx context.Context, git string, ref repo.Ref, token string) (str
 		return "", func() {}, err
 	}
 	cleanup := func() { removeClone(dir) }
+	ctx, stop := watchClone(ctx, dir)
+	defer stop()
 
 	out, err := runClone(ctx, git, ref, dir, "")
 	withToken := false
@@ -142,9 +153,21 @@ func cloneWith(ctx context.Context, git string, ref repo.Ref, token string) (str
 			out, err = runClone(ctx, git, ref, dir, token)
 		}
 	}
+	var limit *cloneFailure
+	switch {
+	case errors.As(context.Cause(ctx), &limit):
+		// La surveillance a coupe git: sa sortie ne dit rien d'utile.
+		err = limit
+	case err != nil:
+		err = cloneError(ref, out, err, withToken)
+	case overLimits(dir):
+		// Un clone plus rapide que la surveillance.
+		err = errCloneTooBig
+	}
 	if err != nil {
+		stop()
 		cleanup()
-		return "", func() {}, cloneError(ref, out, err, withToken)
+		return "", func() {}, err
 	}
 	return dir, cleanup, nil
 }
