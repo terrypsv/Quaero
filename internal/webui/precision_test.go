@@ -17,7 +17,7 @@ import (
 
 func TestFiltresLicenceAuteurListesTransmis(t *testing.T) {
 	f := &fakeSearcher{total: 1, repos: []model.Repo{{FullName: "a/b", Name: "b"}}}
-	out := search(t, newServer(f), quick("/api/search?q=honeypot&license=MIT&owner=mushorg&nolists=1"))
+	out := ask(t, newServer(f), quick("/api/search?q=honeypot&license=MIT&owner=mushorg&nolists=1"))
 	for _, want := range []string{"license:mit", "user:mushorg", "NOT awesome", "-topic:awesome-list"} {
 		if !strings.Contains(f.lastQuery, want) {
 			t.Errorf("requete %q sans %s", f.lastQuery, want)
@@ -30,7 +30,7 @@ func TestFiltresLicenceAuteurListesTransmis(t *testing.T) {
 
 func TestFiltresLicenceAuteurInvalides(t *testing.T) {
 	f := &fakeSearcher{total: 1, repos: []model.Repo{{FullName: "a/b", Name: "b"}}}
-	out := search(t, newServer(f), quick("/api/search?q=honeypot&license=NOASSERTION&owner=a+b:c&nolists=oui"))
+	out := ask(t, newServer(f), quick("/api/search?q=honeypot&license=NOASSERTION&owner=a+b:c&nolists=oui"))
 	if got := out.Intent.Filters; got.License != "" || got.Owner != "" || got.NoLists {
 		t.Errorf("filtres invalides acceptes: %+v", got)
 	}
@@ -51,24 +51,13 @@ func TestExclusionAppliqueeAuxResultats(t *testing.T) {
 		{FullName: "y/awesome-honeypots", Name: "awesome-honeypots", Description: "A curated list"},
 		{FullName: "z/hp", Name: "hp", Description: "Honeypot for google cloud", Topics: []string{"honeypot"}},
 	}}
-	out := search(t, newServer(f), "/api/search?q=pot+de+miel+sauf+cowrie&nolists=1")
+	out := ask(t, newServer(f), "/api/search?q=pot+de+miel+sauf+cowrie&nolists=1")
 	var names []string
 	for _, r := range out.Repos {
 		names = append(names, r.FullName)
 	}
 	if len(out.Repos) != 1 || out.Repos[0].FullName != "z/hp" {
 		t.Errorf("depots gardes = %v, attendu z/hp seul", names)
-	}
-}
-
-// Un mot ecarte l'est en entier: ecarter go n'ecarte pas google.
-func TestExclusionMotEntier(t *testing.T) {
-	r := model.Repo{Name: "hp", Description: "Honeypot for google cloud"}
-	if mentions(r, []string{"go"}) {
-		t.Error("go trouve dans google")
-	}
-	if !mentions(model.Repo{Name: "x", Description: "Enumerate Active Directory"}, []string{"active-directory"}) {
-		t.Error("active-directory doit correspondre a Active Directory")
 	}
 }
 
@@ -125,7 +114,7 @@ func (s *subjectSearcher) Search(ctx context.Context, query string, limit, page 
 // Le total annonce repond a la question posee, pas a sa version elargie.
 func TestTotalSansFormulationElargie(t *testing.T) {
 	f := &subjectSearcher{fakeSearcher{total: 183, repos: []model.Repo{{FullName: "a/b", Name: "b"}}}}
-	if out := search(t, newServer(f), "/api/search?q=scanner+de+secrets"); out.Total != 183 {
+	if out := ask(t, newServer(f), "/api/search?q=scanner+de+secrets"); out.Total != 183 {
 		t.Errorf("total = %d, attendu 183", out.Total)
 	}
 }

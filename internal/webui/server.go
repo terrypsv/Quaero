@@ -25,13 +25,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	"unicode"
 
 	"github.com/terrypsv/Quaero/internal/github"
 	"github.com/terrypsv/Quaero/internal/intent"
 	"github.com/terrypsv/Quaero/internal/model"
-	"github.com/terrypsv/Quaero/internal/rank"
 	"github.com/terrypsv/Quaero/internal/reports"
+	"github.com/terrypsv/Quaero/internal/search"
 	"github.com/terrypsv/Quaero/internal/triage"
 )
 
@@ -52,28 +51,6 @@ var pageID = func() string {
 //
 //go:embed fonts
 var fontFiles embed.FS
-
-// Search scopes. English-only is the default because widening costs one API
-// call per language variant, and making that automatic would quietly multiply
-// everyone's quota consumption.
-// French searches the words as typed, for projects described in French.
-const (
-	scopeEnglish = "anglais"
-	scopeFrench  = "francais"
-	scopeWide    = "elargi"
-)
-
-// pageSize is the number of repositories asked of GitHub per formulation and
-// per page, the most the API hands out at once.
-const pageSize = 100
-
-// Precision modes. Deep is the default: the extra API calls buy agreement
-// between independent formulations, which is the difference between a list
-// that contains the answer somewhere and a list that starts with it.
-const (
-	precisionQuick = "rapide"
-	precisionDeep  = "approfondie"
-)
 
 // Searcher is the part of the GitHub client this package needs. Narrowing it
 // to one method keeps the handler testable without a network.
@@ -252,7 +229,7 @@ func (s *Server) handleRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := intent.Read(phrase)
-	if r.URL.Query().Get("scope") == scopeFrench {
+	if r.URL.Query().Get("scope") == search.ScopeFrench {
 		in = intent.French(in)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"intent": in, "query": intent.Query(in)})
@@ -307,69 +284,6 @@ func readFilters(v url.Values) model.Filters {
 	return f
 }
 
-// isList reports whether a repository is an "awesome" list: a page of links
-// to tools rather than a tool.
-func isList(r model.Repo) bool {
-	if strings.HasPrefix(strings.ToLower(r.Name), "awesome") {
-		return true
-	}
-	for _, t := range r.Topics {
-		if t == "awesome" || t == "awesome-list" || t == "awesome-lists" {
-			return true
-		}
-	}
-	return false
-}
-
-// keep removes what the phrase or the filters asked to keep out. GitHub
-// applies NOT to the queries that carry words, but the topic strategy has
-// none, and a list can be named "awesome" without saying so in its topics.
-// Checking the merged results here makes the exclusion hold whatever query
-// found the repository.
-func keep(repos []model.Repo, in model.Intent) []model.Repo {
-	if len(in.Exclude) == 0 && !in.Filters.NoLists {
-		return repos
-	}
-	out := make([]model.Repo, 0, len(repos))
-	for _, r := range repos {
-		if in.Filters.NoLists && isList(r) {
-			continue
-		}
-		if mentions(r, in.Exclude) {
-			continue
-		}
-		out = append(out, r)
-	}
-	return out
-}
-
-// mentions reports whether a repository carries one of the words, in its
-// name, description or topics, the fields GitHub searches by default. Whole
-// words only, as GitHub matches them: excluding "go" must not exclude
-// "google". Hyphens and spaces are treated alike, "active-directory" matches
-// "Active Directory".
-func mentions(r model.Repo, words []string) bool {
-	if len(words) == 0 {
-		return false
-	}
-	hay := flatWords(r.Name + " " + r.Description + " " + strings.Join(r.Topics, " "))
-	for _, w := range words {
-		if w = flatWords(w); w != "  " && strings.Contains(hay, w) {
-			return true
-		}
-	}
-	return false
-}
-
-// flatWords lowercases s and keeps its words, separated and surrounded by
-// single spaces, so that a word can be looked for with its boundaries.
-func flatWords(s string) string {
-	fields := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '+' && r != '#'
-	})
-	return " " + strings.Join(fields, " ") + " "
-}
-
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	phrase := r.URL.Query().Get("q")
 	if phrase == "" {
@@ -382,223 +296,66 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	// Cent depots par formulation: c'est le maximum d'une page GitHub, et il
 	// coute la meme requete que cinquante. La page affiche ensuite ce qu'on
 	// lui demande (5, 20, 50, 100 ou tout), sans rien redemander.
-	limit := pageSize
-	if raw := r.URL.Query().Get("limit"); raw != "" {
-		if n, err := strconv.Atoi(raw); err == nil && n > 0 && n < limit {
-			limit = n
-		}
-	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 
 	// upto dit combien de pages GitHub de chaque formulation sont fusionnees.
 	// "Charger la suite" demande une page de plus, les precedentes reviennent
 	// du cache, et toute la liste est classee d'un seul tenant.
-	upto := 1
-	if raw := r.URL.Query().Get("upto"); raw != "" {
-		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
-			upto = n
-		}
-	}
-	if most := github.MaxReachable(math.MaxInt32) / limit; upto > most {
-		upto = most
-	}
-
-	mode := r.URL.Query().Get("sort")
-	if mode == "" {
-		mode = rank.SortRelevance
-	}
-
-	scope := r.URL.Query().Get("scope")
-	if scope != scopeWide && scope != scopeFrench {
-		scope = scopeEnglish
-	}
-
-	precision := r.URL.Query().Get("precision")
-	if precision != precisionQuick {
-		precision = precisionDeep
-	}
+	upto, _ := strconv.Atoi(r.URL.Query().Get("upto"))
 
 	started := time.Now()
-	in := intent.Read(phrase)
-	if scope == scopeFrench {
-		in = intent.French(in)
-	}
-	in.Filters = readFilters(r.URL.Query())
-	query := intent.Query(in)
-
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
-
-	// Several formulations of the same question, merged. A repository returned
-	// by more than one of them is far more likely to be the answer than one
-	// that only surfaced in the general search, and that agreement cannot be
-	// observed from a single result list.
-	strategies := intent.Strategies(in, precision == precisionDeep)
-
-	merged := map[string]*model.Repo{}
-	var order []string
-	var queries []string
-	total := 0
-	var rate github.RateLimit
-	var err error
-
-	failed := false
-	for _, st := range strategies {
-		for p := 1; p <= upto; p++ {
-			stRepos, stTotal, stRate, stErr := s.cache.search(ctx, s.Client, st.Query, limit, p)
-			rate = stRate
-			if stErr != nil {
-				// The first failure is fatal; a later one just stops the
-				// search, because partial results are still results.
-				if len(queries) == 0 {
-					err = stErr
-				}
-				failed = true
-				break
-			}
-			if p == 1 {
-				queries = append(queries, st.Query)
-			}
-			if stTotal > total && !st.Wide {
-				total = stTotal
-			}
-			for i := range stRepos {
-				weight := st.Weight * place((p-1)*limit+i)
-				key := stRepos[i].FullName
-				existing, seen := merged[key]
-				if !seen {
-					copied := stRepos[i]
-					copied.FoundBy = []string{st.Label}
-					copied.Agreement = weight
-					merged[key] = &copied
-					order = append(order, key)
-					continue
-				}
-				if p == 1 || !slices.Contains(existing.FoundBy, st.Label) {
-					existing.FoundBy = append(existing.FoundBy, st.Label)
-					existing.Agreement += weight
-				}
-			}
-			// Une page incomplete est la derniere: en demander une autre
-			// couterait une requete pour rien.
-			if len(stRepos) < limit || p*limit >= github.MaxReachable(stTotal) {
-				break
-			}
-		}
-		if failed {
-			break
-		}
+	fetch := func(ctx context.Context, query string, limit, page int) ([]model.Repo, int, github.RateLimit, error) {
+		return s.cache.search(ctx, s.Client, query, limit, page)
 	}
-
-	repos := make([]model.Repo, 0, len(order))
-	for _, key := range order {
-		repos = append(repos, *merged[key])
-	}
-	repos = keep(repos, in)
-
-	// Widening runs the same search with the head term written as other
-	// communities write it. A very large part of GitHub is described in
-	// Chinese, and a meaningful body of work in Russian, Japanese and Spanish;
-	// an English-only search excludes all of it without ever saying so.
-	if err == nil && scope == scopeWide {
-		seen := map[string]bool{}
-		for _, r := range repos {
-			seen[r.FullName] = true
-		}
-		// Six variantes au plus: le francais d'abord, puis les communautes les
-		// plus presentes sur GitHub.
-		for _, alt := range intent.Widen(in, 6) {
-			altRepos, altTotal, altRate, altErr := s.cache.search(ctx, s.Client, alt, limit, 1)
-			rate = altRate
-			if altErr != nil {
-				break
-			}
-			queries = append(queries, alt)
-			total += altTotal
-			for _, candidate := range altRepos {
-				if seen[candidate.FullName] {
-					continue
-				}
-				seen[candidate.FullName] = true
-				candidate.FoundBy = []string{"autre langue"}
-				candidate.Agreement = 1
-				repos = append(repos, candidate)
-			}
-		}
-		repos = keep(repos, in)
-	}
-
-	// Une page vide est la pire reponse possible: elle ne distingue pas
-	// "n'existe pas" de "requete trop serree". On desserre alors les
-	// contraintes une a une, et on dit lesquelles.
-	var relaxed []string
-	if err == nil && len(repos) == 0 && upto == 1 {
-		for _, step := range intent.Ladder(in) {
-			stepRepos, stepTotal, stepRate, stepErr := s.cache.search(ctx, s.Client, step.Query, limit, 1)
-			rate = stepRate
-			if stepErr != nil {
-				break
-			}
-			relaxed = append(relaxed, step.Reason)
-			if stepTotal > 0 {
-				repos, total, query, in = keep(stepRepos, step.Intent), stepTotal, step.Query, step.Intent
-				queries = append(queries, step.Query)
-				break
-			}
-		}
-	}
-
+	out, err := search.Run(ctx, fetch, search.Request{
+		Phrase:    phrase,
+		Scope:     r.URL.Query().Get("scope"),
+		Precision: r.URL.Query().Get("precision"),
+		Sort:      r.URL.Query().Get("sort"),
+		Filters:   readFilters(r.URL.Query()),
+		Limit:     limit,
+		Upto:      upto,
+	})
 	if err != nil {
 		// The query that was actually sent is returned alongside the error.
 		// Debugging a search you cannot see is guesswork, and the query is
 		// exactly what the user needs to understand a surprising result.
 		writeJSON(w, http.StatusBadGateway, map[string]any{
 			"error":  err.Error(),
-			"query":  query,
-			"intent": in,
+			"query":  out.Query,
+			"intent": out.Intent,
 		})
 		return
 	}
 
-	reachable := github.MaxReachable(total)
-	pages := reachable / limit
-	if reachable%limit != 0 {
-		pages++
-	}
-
 	result := model.Result{
-		Intent:    in,
-		Query:     query,
-		Repos:     rank.Score(repos, in, mode),
-		Total:     total,
+		Intent:    out.Intent,
+		Query:     out.Query,
+		Repos:     out.Repos,
+		Total:     out.Total,
 		Elapsed:   time.Since(started).Round(time.Millisecond).String(),
-		Page:      upto,
-		Pages:     pages,
-		NextCost:  len(strategies),
-		Reachable: reachable,
-		Sort:      mode,
-		Scope:     scope,
-		Queries:   queries,
-		Precision: precision,
+		Page:      out.Request.Upto,
+		Pages:     out.Pages(),
+		NextCost:  out.Strategies,
+		Reachable: github.MaxReachable(out.Total),
+		Sort:      out.Request.Sort,
+		Scope:     out.Request.Scope,
+		Queries:   out.Queries,
+		Precision: out.Request.Precision,
 	}
 
 	// The budget left is always reported, the page keeps it in view. The gap
 	// between matches and reachable results is explained by the page too,
 	// next to the criteria that close it.
-	result.Quota = s.quota(rate)
+	result.Quota = s.quota(out.Rate)
 
-	if len(relaxed) > 0 && total > 0 {
-		result.Note = intent.Describe(relaxed)
+	if len(out.Relaxed) > 0 && out.Total > 0 {
+		result.Note = intent.Describe(out.Relaxed)
 	}
 
 	writeJSON(w, http.StatusOK, result)
-}
-
-// place pese un depot selon son rang dans la reponse de GitHub, de deux pour le
-// premier a un peu plus d'un pour les derniers. GitHub lit le README et les
-// usages, que Quaero ne voit pas: fusionner les listes sans garder leur ordre
-// jetait cette information.
-func place(position int) float64 {
-	return 1 + 1/(1+float64(position)/5)
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
