@@ -6,13 +6,18 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
 
 	"github.com/terrypsv/Quaero/internal/audit"
 	"github.com/terrypsv/Quaero/internal/github"
+	"github.com/terrypsv/Quaero/internal/intent"
 )
+
+var errAuditInterrupted = errors.New("audit interrompu, aucun rapport ecrit")
 
 // runAudit evalue la sante des depots d'une requete et emet un rapport au schema
 // partage. Sans -audit-json, il affiche un resume lisible. Code 1 si au moins un
@@ -23,9 +28,26 @@ func runAudit(phrase string, limit int, jsonPath string) (int, error) {
 		return 2, err
 	}
 
-	rep, err := audit.Run(context.Background(), client, phrase, limit, version)
+	// Ctrl+C arrete la requete en cours, et le second quitte tout de suite.
+	ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
+	rep, err := audit.Run(ctx, client, phrase, limit, version)
+	if ctx.Err() != nil {
+		return 2, errAuditInterrupted
+	}
 	if err != nil {
 		return 2, err
+	}
+
+	if relaxed, _ := rep.Run.Context["desserrage"].([]string); len(relaxed) > 0 {
+		fmt.Println(intent.Describe(relaxed))
+	}
+	if cut, _ := rep.Run.Context["recherche_partielle"].(string); cut != "" {
+		fmt.Fprintf(os.Stderr, "attention: recherche incomplete, la liste peut differer de celle de l'interface (%s)\n", printable(cut))
 	}
 
 	fail, review := 0, 0

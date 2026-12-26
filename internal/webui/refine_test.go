@@ -15,9 +15,10 @@ import (
 
 	"github.com/terrypsv/Quaero/internal/github"
 	"github.com/terrypsv/Quaero/internal/model"
+	"github.com/terrypsv/Quaero/internal/search"
 )
 
-func search(t *testing.T, h http.Handler, url string) model.Result {
+func ask(t *testing.T, h http.Handler, url string) model.Result {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, url, nil))
@@ -35,7 +36,7 @@ func search(t *testing.T, h http.Handler, url string) model.Result {
 // les renvoie pour que la page les affiche et permette de les retirer.
 func TestFiltresTransmis(t *testing.T) {
 	f := &fakeSearcher{total: 1, repos: []model.Repo{{FullName: "a/b", Name: "b"}}}
-	out := search(t, newServer(f), quick("/api/search?q=pot+de+miel+ssh&lang=Python&topic=threat-intelligence&topic=telnet&stars=100&days=90"))
+	out := ask(t, newServer(f), quick("/api/search?q=pot+de+miel+ssh&lang=Python&topic=threat-intelligence&topic=telnet&stars=100&days=90"))
 
 	for _, want := range []string{"honeypot", "language:Python", "topic:threat-intelligence", "topic:telnet", "stars:>=100", "pushed:>="} {
 		if !strings.Contains(f.lastQuery, want) {
@@ -52,7 +53,7 @@ func TestFiltresTransmis(t *testing.T) {
 // refusee, pas echappee.
 func TestFiltresInvalidesIgnores(t *testing.T) {
 	f := &fakeSearcher{total: 1, repos: []model.Repo{{FullName: "a/b", Name: "b"}}}
-	out := search(t, newServer(f), quick(`/api/search?q=yaml&lang=Go+stars:>1&topic=a:b&topic=%22x%22&topic=Bad+Topic&stars=-5&days=99999`))
+	out := ask(t, newServer(f), quick(`/api/search?q=yaml&lang=Go+stars:>1&topic=a:b&topic=%22x%22&topic=Bad+Topic&stars=-5&days=99999`))
 
 	for _, bad := range []string{"stars:>1", "a:b", `"x"`, "Bad", "stars:>=-5"} {
 		if strings.Contains(f.lastQuery, bad) {
@@ -66,7 +67,7 @@ func TestFiltresInvalidesIgnores(t *testing.T) {
 
 func TestTroisSujetsAuPlus(t *testing.T) {
 	f := &fakeSearcher{total: 1, repos: []model.Repo{{FullName: "a/b", Name: "b"}}}
-	out := search(t, newServer(f), quick("/api/search?q=yaml&topic=a1&topic=b2&topic=c3&topic=d4&topic=a1"))
+	out := ask(t, newServer(f), quick("/api/search?q=yaml&topic=a1&topic=b2&topic=c3&topic=d4&topic=a1"))
 	if n := len(out.Intent.Filters.Topics); n != maxFilterTopics {
 		t.Errorf("%d sujets gardes, attendu %d", n, maxFilterTopics)
 	}
@@ -77,26 +78,26 @@ func TestCacheEpargneLeQuota(t *testing.T) {
 	f := &fakeSearcher{total: 1, repos: []model.Repo{{FullName: "a/yaml", Name: "yaml", Stars: 10, PushedAt: time.Now()}}}
 	h := newServer(f)
 
-	search(t, h, "/api/search?q=parser+yaml")
+	ask(t, h, "/api/search?q=parser+yaml")
 	first := f.calls
 	if first < 2 {
 		t.Fatalf("recherche approfondie en %d appel(s)", first)
 	}
-	search(t, h, "/api/search?q=parser+yaml&sort=populaire")
+	ask(t, h, "/api/search?q=parser+yaml&sort=populaire")
 	if f.calls != first {
 		t.Errorf("changer de tri a coute %d appel(s)", f.calls-first)
 	}
 	// Une page complete appelle la suivante: "charger la suite" la demande,
 	// et seulement elle.
-	f.repos = make([]model.Repo, pageSize)
+	f.repos = make([]model.Repo, search.PageSize)
 	for i := range f.repos {
 		f.repos[i] = model.Repo{FullName: fmt.Sprintf("a/r%d", i), Name: fmt.Sprintf("r%d", i)}
 	}
 	f.total = 5000
 	h = newServer(f)
-	search(t, h, "/api/search?q=parser+yaml")
+	ask(t, h, "/api/search?q=parser+yaml")
 	before := f.calls
-	search(t, h, "/api/search?q=parser+yaml&upto=2")
+	ask(t, h, "/api/search?q=parser+yaml&upto=2")
 	if f.calls == before {
 		t.Error("la page suivante doit etre demandee a GitHub")
 	}
@@ -161,7 +162,7 @@ func TestQuotaSansLecteur(t *testing.T) {
 		t.Errorf("quota inconnu affiche: %+v", got)
 	}
 	f.rate = github.RateLimit{Remaining: 29, Limit: 30, ResetAt: time.Now().Add(time.Minute)}
-	search(t, h, quick("/api/search?q=yaml"))
+	ask(t, h, quick("/api/search?q=yaml"))
 	if got := quotaOfServer(t, h); got.Remaining != 29 || got.Limit != 30 {
 		t.Errorf("quota apres recherche = %+v", got)
 	}

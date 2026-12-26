@@ -66,7 +66,7 @@ func TestEvidencePorteLesNotes(t *testing.T) {
 	repos := []model.Repo{
 		{FullName: "acme/archive", Owner: "acme", Name: "archive", Archived: true, URL: "https://x/2"},
 	}
-	rep, err := audit.Run(context.Background(), stubSearcher{repos}, "x", 30, "test")
+	rep, err := audit.Run(context.Background(), stubSearcher{repos}, "honeypot", 30, "test")
 	if err != nil {
 		t.Fatal(err)
 	}

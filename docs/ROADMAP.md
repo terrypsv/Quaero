@@ -158,6 +158,8 @@ de ce qui tient.
 - [x] Gravité des vulnérabilités publiées tirée de leur note CVSS
 - [x] Recherche du sujet sans le mot de genre, classement qui recule les dépôts
       hors sujet et ceux que personne n'a encore éprouvés
+- [x] -audit et l'interface passent par la même recherche, mêmes dépôts, même
+      ordre, desserrage et recherche incomplète annoncés
 - [ ] Décisions de tri aussi sur les dépendances vulnérables
 - [ ] Bac à sable d'exécution pour analyser un dépôt tiers non fiable
 - [ ] En dernier recours seulement, tri assisté par un modèle de langage

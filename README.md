@@ -84,8 +84,11 @@ quaero -advisory r.json -finding <id> -advisory-out brouillon.md
 ```
 
 `-audit` note d'un coup la santé des dépôts trouvés pour une phrase, sans
-ouvrir l'interface. `-audit-limit` fixe leur nombre (30 par défaut) et
-`-audit-json` écrit le rapport au schéma de constat partagé, lisible par Acta.
+ouvrir l'interface. Ce sont les mêmes dépôts, choisis dans le même ordre, que
+ceux de l'interface pour cette phrase. `-audit-limit` fixe leur nombre (30 par
+défaut, 1000 au plus) et `-audit-json` écrit le rapport au schéma de constat
+partagé, lisible par Acta. Au-delà de quelques centaines, le quota de GitHub
+peut arrêter la recherche en route, et l'audit le dit.
 Un dépôt abandonné ou archivé ressort en échec (`fail`), un dépôt dormant ou
 sans licence est à vérifier (`review`), les autres passent.
 
