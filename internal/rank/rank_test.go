@@ -220,3 +220,49 @@ func TestPourquoiNommeLesTermes(t *testing.T) {
 		t.Errorf("raisons = %q", why)
 	}
 }
+
+// Un mot trouve dans le nom et dans les sujets reste un seul mot: un scanner
+// radio ne couvre pas « scanner secrets ».
+func TestUnMotNeCompteQuUneFois(t *testing.T) {
+	radio := repo("rdio-scanner", 679, 11)
+	radio.Topics = []string{"scanner", "radio"}
+	radio.Description = "Scanner for software-defined radio recorders"
+	leaks := repo("gitleaks", 679, 11)
+	leaks.Description = "Find secrets with Gitleaks"
+
+	out := Score([]model.Repo{radio, leaks}, model.Intent{Terms: []string{"scanner", "secrets"}}, SortRelevance)
+	if out[0].Name != "gitleaks" {
+		t.Errorf("premier = %q, attendu gitleaks", out[0].Name)
+	}
+	if why := strings.Join(out[1].Why, " | "); strings.Contains(why, "tous les mots") || !strings.Contains(why, "« secrets » n'y figure pas") {
+		t.Errorf("raisons = %q", why)
+	}
+}
+
+// Un nom exact sans aucun utilisateur ne bat pas un outil eprouve qui parle du
+// meme sujet.
+func TestNomExactSansAdoptionRecule(t *testing.T) {
+	empty := repo("port-scanner", 0, 1)
+	tool := repo("naabu", 5000, 1)
+	tool.Description = "A fast port scanner written in go"
+	tool.Topics = []string{"port-scanner"}
+
+	out := Score([]model.Repo{empty, tool}, model.Intent{Terms: []string{"port-scanner"}}, SortRelevance)
+	if out[0].Name != "naabu" {
+		t.Errorf("premier = %q, attendu naabu", out[0].Name)
+	}
+}
+
+func TestStem(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"secret", "secrets"}, {"interception", "intercepting"}, {"parser", "parsing"}, {"port scanner", "port scanning"},
+	} {
+		if a, b := stem(pair[0]), stem(pair[1]); a != b {
+			t.Errorf("stem(%q) = %q, stem(%q) = %q", pair[0], a, pair[1], b)
+		}
+	}
+	// Un mot court garde sa forme.
+	if got := stem("tls"); got != "tls" {
+		t.Errorf("stem(tls) = %q", got)
+	}
+}

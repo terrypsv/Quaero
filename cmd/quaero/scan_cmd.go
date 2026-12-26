@@ -15,8 +15,10 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/terrypsv/Quaero/internal/codescan"
+	"github.com/terrypsv/Quaero/internal/finding"
 	"github.com/terrypsv/Quaero/internal/github"
 	"github.com/terrypsv/Quaero/internal/repo"
 )
@@ -76,7 +78,9 @@ func selectScanners(dir string) []codescan.Scanner {
 // Rappel porte par l'outil lui-meme: les constats sortent en "review", jamais
 // confirmes. Confirmer une faille et la divulguer de facon coordonnee reste un
 // acte humain, hors de l'outil.
-func runScan(target, jsonPath string, timeout time.Duration) (int, error) {
+//
+// distrust analyse un dossier local comme un depot tiers.
+func runScan(target, jsonPath string, timeout time.Duration, distrust bool) (int, error) {
 	// Ctrl+C arrete les moteurs puis laisse le nettoyage se faire: sans cela,
 	// le processus s'arreterait net et le clone resterait dans le temporaire.
 	ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
@@ -94,6 +98,11 @@ func runScan(target, jsonPath string, timeout time.Duration) (int, error) {
 		return 2, err
 	}
 	defer cleanup()
+	muzzled, err := quiet(dir, untrusted)
+	if err != nil {
+		return 2, err
+	}
+	untrusted = untrusted || distrust
 
 	// Les moteurs tournent sans rien afficher, parfois plusieurs minutes: la
 	// ligne part avant, pour qu'un terminal muet ne passe pas pour un blocage.
@@ -112,10 +121,14 @@ func runScan(target, jsonPath string, timeout time.Duration) (int, error) {
 	// clone, qui ne dit rien a personne.
 	rep.Run.Context["cible"] = label
 	stampMachine(rep)
+	stampMuzzles(rep, muzzled)
 	// Le commit analyse: un signalement doit dire quelle revision a ete lue,
 	// le depot ayant pu changer entre le scan et l'envoi.
 	if commit := headCommit(ctx, dir); commit != "" {
 		rep.Run.Context["commit"] = commit
+	}
+	if len(muzzled) > 0 {
+		fmt.Printf("Fichiers d'exclusion du depot ignores: %s\n", printable(strings.Join(muzzled, ", ")))
 	}
 	if untrusted {
 		fmt.Println("Depot tiers: environnement des moteurs durci. Pour du code douteux, scanner dans une machine jetable.")
@@ -143,7 +156,7 @@ func runScan(target, jsonPath string, timeout time.Duration) (int, error) {
 			}
 		}
 		fmt.Printf("[%-8s %-6s] %-40s %s%s\n",
-			strings.ToUpper(string(f.Severity)), string(f.Status), f.ID, f.Title, suffix)
+			strings.ToUpper(string(f.Severity)), string(f.Status), printable(f.ID), printable(f.Title), suffix)
 	}
 	fmt.Printf("\n%d constat(s): %d fail, %d review", len(rep.Findings), fail, review)
 	if merged, _ := rep.Run.Context["doublons_fusionnes"].(int); merged > 0 {
@@ -156,10 +169,10 @@ func runScan(target, jsonPath string, timeout time.Duration) (int, error) {
 	if offProduct > 0 {
 		fmt.Printf("Pre-tri: %d constat(s) dans des tests, des exemples, du code tiers ou genere, ou des dependances inutilisees.\n", offProduct)
 	}
-	// osv-scanner lit la version de Go du go.mod, govulncheck compile avec celle
-	// de la machine: les deux ne disent pas la meme chose de stdlib.
+	// La bibliotheque standard est jugee pour le Go de cette machine, pas pour
+	// celui que declare le go.mod: osv-scanner 2 ne rapporte plus le second.
 	if v, _ := rep.Run.Context["go_compile"].(string); v != "" {
-		fmt.Printf("govulncheck a compile avec %s, osv-scanner lit la version du go.mod.\n", v)
+		fmt.Printf("Bibliotheque standard de Go jugee pour %s, la version qui compile ici, pas celle du go.mod.\n", v)
 	}
 	fmt.Println("Tous les constats sont a verifier manuellement avant toute declaration.")
 
@@ -180,6 +193,39 @@ func runScan(target, jsonPath string, timeout time.Duration) (int, error) {
 		return 1, nil
 	}
 	return 0, nil
+}
+
+// quiet retire d'un clone les fichiers par lesquels le depot ferait taire les
+// moteurs. Un dossier local n'est jamais modifie.
+func quiet(dir string, clone bool) ([]string, error) {
+	if !clone {
+		return nil, nil
+	}
+	removed, err := removeMuzzles(dir)
+	if err != nil {
+		return nil, fmt.Errorf("fichiers d'exclusion du depot non retires: %w", err)
+	}
+	return removed, nil
+}
+
+// stampMuzzles note dans le rapport les exclusions du depot qui ont ete
+// ignorees: leur presence est deja une information.
+func stampMuzzles(rep *finding.Report, removed []string) {
+	if len(removed) > 0 {
+		rep.Run.Context["exclusions_ignorees"] = removed
+	}
+}
+
+// printable remplace les caracteres de controle et de mise en forme invisible
+// d'un texte venu d'un depot: une sequence d'echappement dans un nom de fichier
+// pourrait sinon effacer des lignes du terminal ou en inverser le sens.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return '\uFFFD'
+		}
+		return r
+	}, s)
 }
 
 var errInterrupted = errors.New("scan interrompu, aucun rapport ecrit")

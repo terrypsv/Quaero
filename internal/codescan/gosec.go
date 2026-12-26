@@ -68,7 +68,7 @@ func (g Gosec) Scan(ctx context.Context, dir string) ([]finding.Finding, error) 
 	ok := 0
 	for i, m := range mods {
 		// -fmt=json sur stdout, -quiet pour ne pas melanger du texte au JSON.
-		args := append(append([]string{}, g.pre...), "-fmt=json", "-quiet", "./...")
+		args := append(append([]string{}, g.pre...), gosecArgs(ctx)...)
 		res, err := runTool(ctx, bin, moduleDir(dir, m), args...)
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) && ok > 0 {
@@ -100,6 +100,16 @@ func (g Gosec) Scan(ctx context.Context, dir string) ([]finding.Finding, error) 
 	return out, nil
 }
 
+// gosecArgs rend les arguments de gosec. Sur un depot tiers, -nosec lui fait
+// ignorer les annotations #nosec de l'auteur.
+func gosecArgs(ctx context.Context) []string {
+	args := []string{"-fmt=json", "-quiet"}
+	if untrusted(ctx) {
+		args = append(args, "-nosec")
+	}
+	return append(args, "./...")
+}
+
 // handlesDeadline dit que gosec garde ce qui est fini quand le delai tombe.
 func (Gosec) handlesDeadline() {}
 
@@ -124,6 +134,8 @@ func interpretGosec(res toolResult) ([]finding.Finding, error) {
 
 type gosecReport struct {
 	Issues []gosecIssue `json:"Issues"`
+	// Errors porte, par fichier, ce que gosec n'a pas pu compiler.
+	Errors map[string]json.RawMessage `json:"Golang errors"`
 }
 
 type gosecIssue struct {
@@ -158,6 +170,13 @@ func parseGosecAt(raw []byte, root string) ([]finding.Finding, error) {
 	}
 
 	var out []finding.Finding
+	if len(rep.Errors) > 0 {
+		files := make([]string, 0, len(rep.Errors))
+		for f := range rep.Errors {
+			files = append(files, relTo(root, f))
+		}
+		out = append(out, unreadFiles("gosec", files))
+	}
 	for _, iss := range rep.Issues {
 		iss.File = relTo(root, iss.File)
 		out = append(out, projectGosec(iss))

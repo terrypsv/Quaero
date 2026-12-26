@@ -39,6 +39,7 @@ func main() {
 	scanPath := flag.String("scan", "", "analyser le code d'un depot, puis quitter: un chemin local, ou un depot github (owner/repo ou URL github.com) a cloner")
 	scanJSON := flag.String("scan-json", "", "avec -scan: ecrire le rapport au schema partage dans ce fichier")
 	scanTimeout := flag.Duration("scan-timeout", codescan.DefaultTimeout, "avec -scan: duree maximale accordee a chaque moteur (ex. 5m, 30m)")
+	untrusted := flag.Bool("untrusted", false, "avec -scan: traiter un dossier local comme un depot tiers (environnement durci, annotations d'exclusion ignorees)")
 	advisoryReport := flag.String("advisory", "", "lire un rapport ecrit par -scan-json et lister les constats a signaler, puis quitter")
 	advisoryFinding := flag.String("finding", "", "avec -advisory: preparer le brouillon de signalement de ce constat")
 	advisoryOut := flag.String("advisory-out", "", "avec -advisory et -finding: ecrire le brouillon dans ce fichier")
@@ -82,7 +83,7 @@ func main() {
 		os.Exit(code)
 	}
 	if *scanPath != "" {
-		code, err := runScan(*scanPath, *scanJSON, *scanTimeout)
+		code, err := runScan(*scanPath, *scanJSON, *scanTimeout, *untrusted)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "erreur: %v\n", err)
 		}

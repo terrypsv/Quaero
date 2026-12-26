@@ -123,6 +123,8 @@ func ParseTarget(raw string) (ScanTarget, error) {
 		if filepath.Dir(dir) == dir {
 			return ScanTarget{}, errRootDir
 		}
+		// #nosec G703 -- le dossier est celui que l'utilisateur designe lui-meme,
+		// derriere le jeton de session, chemin reseau et racine deja refuses.
 		info, err := os.Stat(dir)
 		if err != nil {
 			return ScanTarget{}, errNoDir

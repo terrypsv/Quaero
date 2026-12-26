@@ -41,7 +41,7 @@ const (
 // fixTypes sont les preuves qui decrivent une dependance precise. Une fusion
 // ne les passe d'un constat a l'autre que pour le meme paquet: une meme CVE
 // peut toucher x/net, stdlib et un paquet Maven.
-var fixTypes = set("manifest", EvidenceFixedIn, EvidenceNoFix, EvidenceEcosystem, EvidenceTargetVersion, EvidenceCommand)
+var fixTypes = set("manifest", EvidenceFixedIn, EvidenceNoFix, EvidenceEcosystem, EvidenceTargetVersion, EvidenceCommand, EvidenceCVSS)
 
 // cmpVersion compare deux versions, avec ou sans « v »: a la semver pour
 // l'essentiel, les metadonnees de build (+...) ignorees, les identifiants de

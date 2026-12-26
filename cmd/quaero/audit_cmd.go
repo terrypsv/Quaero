@@ -37,7 +37,7 @@ func runAudit(phrase string, limit int, jsonPath string) (int, error) {
 			review++
 		}
 		fmt.Printf("[%-8s %-6s] %-30s %s\n",
-			strings.ToUpper(string(f.Severity)), string(f.Status), f.ID, f.Title)
+			strings.ToUpper(string(f.Severity)), string(f.Status), printable(f.ID), printable(f.Title))
 	}
 	fmt.Printf("\n%d depot(s) evalue(s): %d fail, %d review\n", len(rep.Findings), fail, review)
 

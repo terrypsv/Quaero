@@ -25,7 +25,7 @@ func prepare(cmd *exec.Cmd) {
 			return cmd.Process.Kill()
 		}
 		taskkill := filepath.Join(root, "System32", "taskkill.exe")
-		// #nosec G204 -- binaire systeme a chemin fixe, seul argument variable
+		// #nosec G204 G702 -- binaire systeme a chemin fixe, seul argument variable
 		// un pid entier.
 		// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 		if err := exec.Command(taskkill, "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run(); err != nil {

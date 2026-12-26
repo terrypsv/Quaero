@@ -29,12 +29,43 @@ func hardenedEnv() []string {
 		"CGO_ENABLED=0",
 		// Pas d'invite de mot de passe qui bloquerait un scan sans surveillance.
 		"GIT_TERMINAL_PROMPT=0",
-		// Tolere un go.sum incomplet plutot que d'echouer avant d'analyser.
+		// Tolere un go.sum incomplet plutot que d'echouer avant d'analyser. Les
+		// modules manquants viennent du proxy officiel, verifies par la base de
+		// sommes de controle: jamais d'un hote nomme par le go.mod du depot,
+		// ni par git ou un autre gestionnaire de versions.
 		"GOFLAGS=-mod=mod",
+		"GOPROXY=https://proxy.golang.org",
+		"GOSUMDB=sum.golang.org",
+		"GOVCS=*:off",
+		// Les reglages Go du poste ouvriraient des exceptions a ces regles.
+		// Une variable vide ne suffit pas a effacer ceux de go env -w.
+		"GOENV=off",
+		"GOPRIVATE=",
+		"GONOPROXY=",
+		"GONOSUMDB=",
+		"GOINSECURE=",
+		// Ni identifiant ni jeton: aucun moteur n'en a besoin pour lire du code.
+		"GOAUTH=off",
+		"GITHUB_TOKEN=",
+		"GH_TOKEN=",
+		"SEMGREP_APP_TOKEN=",
 	}
 }
 
 type envKey struct{}
+
+type untrustedKey struct{}
+
+// withUntrusted marque ctx: le depot analyse n'est pas de confiance, ses
+// annotations d'exclusion (#nosec, nosemgrep) ne doivent rien cacher.
+func withUntrusted(ctx context.Context) context.Context {
+	return context.WithValue(ctx, untrustedKey{}, true)
+}
+
+func untrusted(ctx context.Context) bool {
+	v, _ := ctx.Value(untrustedKey{}).(bool)
+	return v
+}
 
 // withScanEnv attache a ctx les variables a imposer aux moteurs. runTool les
 // lit et les applique au sous-processus.

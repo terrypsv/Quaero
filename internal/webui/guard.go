@@ -163,6 +163,7 @@ func (g guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// et un cookie Secure n'y serait pas renvoye. Le cookie ne quitte pas
 		// la machine, HttpOnly et SameSite=Strict le gardent de la page et des
 		// autres sites.
+		// #nosec G124 -- justification ci-dessus
 		// nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 		http.SetCookie(w, &http.Cookie{
 			Name:     sessionCookie,

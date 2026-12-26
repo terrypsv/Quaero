@@ -30,7 +30,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
+	"github.com/terrypsv/Quaero/internal/intent"
 	"github.com/terrypsv/Quaero/internal/model"
 )
 
@@ -139,6 +141,10 @@ const (
 // built that concept.
 func Score(repos []model.Repo, in model.Intent, mode string) []model.Repo {
 	terms := lowered(in.Terms)
+	subject := map[string]bool{}
+	for _, t := range intent.Subject(terms) {
+		subject[t] = true
+	}
 
 	out := make([]model.Repo, len(repos))
 	copy(out, repos)
@@ -151,36 +157,54 @@ func Score(repos []model.Repo, in model.Intent, mode string) []model.Repo {
 		r.Score = 0
 		r.Why = nil
 
-		name := strings.ToLower(r.Name)
-		full := strings.ToLower(r.FullName)
-		desc := strings.ToLower(r.Description)
-		topics := lowered(r.Topics)
+		// « port-scanner », « port scanner » et « port_scanner » sont le meme
+		// mot pour qui cherche.
+		name := flat(r.Name)
+		full := flat(r.FullName)
+		desc := flat(r.Description)
+		topics := make([]string, len(r.Topics))
+		for j, topic := range r.Topics {
+			topics[j] = flat(topic)
+		}
 
 		// Les termes trouves, et pas seulement leur nombre: "yaml dans le nom"
 		// explique un rang, "1 terme dans le nom" oblige a deviner lequel.
-		var inName, inDesc, inTopic []string
+		var inName, inDesc, inTopic, missing []string
+		covered := 0
 		for _, t := range terms {
+			before := len(inName) + len(inDesc) + len(inTopic)
+			word := stem(flat(t))
+			// Le sujet compte plein, le genre d'outil moins de la moitie.
+			weight := 1.0
+			if !subject[t] {
+				weight = 0.4
+			}
 			switch {
-			case name == t:
-				r.Score += 12
+			case stem(name) == word:
+				r.Score += 12 * weight
 				inName = append(inName, t)
-			case strings.Contains(name, t):
-				r.Score += 6
+			case strings.Contains(name, word):
+				r.Score += 6 * weight
 				inName = append(inName, t)
-			case strings.Contains(full, t):
-				r.Score += 3
+			case strings.Contains(full, word):
+				r.Score += 3 * weight
 				inName = append(inName, t)
 			}
-			if strings.Contains(desc, t) {
-				r.Score += 2
+			if strings.Contains(desc, word) {
+				r.Score += 2 * weight
 				inDesc = append(inDesc, t)
 			}
 			for _, topic := range topics {
-				if topic == t {
-					r.Score += 4
+				if stem(topic) == word {
+					r.Score += 4 * weight
 					inTopic = append(inTopic, t)
 					break
 				}
+			}
+			if len(inName)+len(inDesc)+len(inTopic) > before {
+				covered++
+			} else if subject[t] {
+				missing = append(missing, t)
 			}
 		}
 
@@ -197,9 +221,18 @@ func Score(repos []model.Repo, in model.Intent, mode string) []model.Repo {
 		// Covering every term matters more than matching one of them many
 		// times: a result that answers the whole question beats one that
 		// answers a fragment loudly.
-		if len(terms) > 1 && len(inName)+len(inTopic) >= len(terms) {
+		//
+		// Chaque mot compte une fois: « scanner » dans le nom et dans les
+		// sujets ne vaut pas « scanner » et « secrets ».
+		if len(terms) > 1 && covered == len(terms) {
 			r.Score += 8
 			r.Why = append(r.Why, "tous les mots cherchés y sont")
+		}
+		// Un depot qui ne parle nulle part du sujet repond a une autre
+		// question. Un mot de genre absent (« scanner ») ne coute rien.
+		if len(terms) > 1 && len(missing) > 0 {
+			r.Score -= 10 * float64(len(missing))
+			r.Why = append(r.Why, "reculé parce que "+quoted(missing)+" n'y figure pas")
 		}
 
 		if in.Language != "" && strings.EqualFold(r.Language, in.Language) {
@@ -225,8 +258,9 @@ func Score(repos []model.Repo, in model.Intent, mode string) []model.Repo {
 				r.Score -= math.Log10(float64(r.Stars)) * 3
 			}
 		default:
-			if r.Stars > 0 {
-				r.Score += math.Log10(float64(r.Stars)) * 2
+			r.Score += adoption(r.Stars)
+			if r.Stars < provenStars {
+				r.Why = append(r.Why, "peu ou pas adopté pour l'instant")
 			}
 		}
 
@@ -272,6 +306,50 @@ func Score(repos []model.Repo, in model.Intent, mode string) []model.Repo {
 		})
 	}
 	return out
+}
+
+// provenStars est le nombre d'etoiles sous lequel personne, ou presque, n'a
+// encore eprouve le projet.
+const provenStars = 10
+
+// adoption traduit les etoiles en points. Au-dela du seuil, l'echelle reste
+// douce: la popularite departage, elle ne choisit pas. En dessous, le projet
+// recule: GitHub compte des centaines de « port-scanner » sans aucun
+// utilisateur, et leur nom exact les mettait devant les outils de reference.
+func adoption(stars int) float64 {
+	points := math.Log10(float64(stars)+1) * 2.5
+	if stars < provenStars {
+		points -= 8 * (1 - float64(stars)/provenStars)
+	}
+	return points
+}
+
+// flat met un texte en minuscules et ramene tirets, soulignes et points a une
+// espace.
+func flat(s string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return r == '-' || r == '_' || r == '.' || r == '"' || unicode.IsSpace(r)
+	}), " ")
+}
+
+// endings sont les terminaisons anglaises qui ne changent pas le sujet, de la
+// plus longue a la plus courte.
+var endings = []string{"ations", "ation", "ings", "ions", "ing", "ion", "ers", "ors", "er", "or", "ed", "es", "s", "e"}
+
+// stem ramene chaque mot a sa racine: « interception » et « intercepting »,
+// « secret » et « secrets » disent la meme chose. La racine garde au moins
+// quatre lettres, pour ne pas confondre des mots courts.
+func stem(s string) string {
+	words := strings.Split(s, " ")
+	for i, w := range words {
+		for _, end := range endings {
+			if root, ok := strings.CutSuffix(w, end); ok && len(root) >= 4 {
+				words[i] = root
+				break
+			}
+		}
+	}
+	return strings.Join(words, " ")
 }
 
 func healthOrder(level string) int {

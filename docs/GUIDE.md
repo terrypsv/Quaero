@@ -338,7 +338,16 @@ concept.
 
 Les étoiles départagent, elles ne décident pas: leur contribution est
 logarithmique, pour qu'un projet à cinquante mille étoiles n'efface pas le
-champ.
+champ. En dessous de dix étoiles, un dépôt recule: personne ou presque ne l'a
+encore éprouvé, même si son nom est exactement la question.
+
+Tous les mots ne pèsent pas pareil. « scanner » dit quel genre d'outil on
+cherche, « secrets » dit de quoi il s'occupe. gitleaks se décrit par « Find
+secrets », sans jamais écrire « scanner »: une des formulations ne demande donc
+que le sujet, et un dépôt qui n'en parle nulle part recule. Les formes d'un
+même mot se valent (« secret » et « secrets », « interception » et
+« intercepting »), et le rang donné par GitHub à chaque formulation compte
+aussi.
 
 Chaque résultat indique ce qui lui a valu sa place. Un classement que personne
 ne peut interroger est un classement auquel personne ne devrait se fier.
@@ -392,10 +401,24 @@ paquets, ce qui compile le code analysé. Pour un dépôt cloné, Quaero durcit
 donc l'environnement des moteurs, une chaîne d'outils Go qui ne peut pas être
 remplacée par le `go.mod` de la cible (`GOTOOLCHAIN=local`), pas de cgo
 (`CGO_ENABLED=0`, aucun compilateur C lancé sur la cible), pas d'invite
-d'authentification. Le clone est superficiel, sans étiquettes, sans
-sous-modules et sans hooks. Ce n'est pas une isolation complète, le bac à sable
-d'exécution reste à faire: pour du code vraiment douteux, cloner et scanner
-dans une machine jetable. Un scan local, lui, tourne sans ce durcissement.
+d'authentification. Les modules Go manquants viennent du proxy officiel,
+vérifiés par sa base de sommes de contrôle, jamais d'un hôte nommé par le dépôt
+(`GOPROXY`, `GOSUMDB`, `GOVCS=*:off`). Les réglages Go du poste sont écartés
+(`GOENV=off`) et aucun jeton n'est transmis aux moteurs.
+
+Le clone est superficiel, sans étiquettes, sans sous-modules et sans hooks. Un
+lien symbolique du dépôt y devient un simple fichier texte, pour qu'aucun moteur
+ne le suive vers un fichier de la machine. Le clone s'arrête au-delà de 3 Gio,
+de 300 000 fichiers ou de dix minutes, et demande git 2.39.1 ou plus récent.
+
+L'auteur d'un dépôt tiers ne choisit pas ce que l'audit ne voit pas. Ses
+annotations `#nosec` et `nosemgrep` sont ignorées, ses fichiers `.semgrepignore`
+et `osv-scanner.toml` sont retirés du clone, et le rapport les nomme.
+
+Ce n'est pas une isolation complète, le bac à sable d'exécution reste à faire:
+pour du code vraiment douteux, cloner et scanner dans une machine jetable. Un
+scan local tourne sans ce durcissement. `-untrusted` l'applique à un dossier
+local, sans rien y modifier: ses fichiers d'exclusion restent alors respectés.
 
 Quaero n'invente pas de moteur: il orchestre des analyseurs statiques établis,
 **multi-langages**, et normalise leurs sorties dans le schéma de constat
@@ -457,7 +480,14 @@ défaut, `-scan-timeout` pour le changer). Un moteur qui dépasse son délai est
 interrompu et le rapport le dit. Le code de sortie de chaque moteur est lu
 selon ses propres règles: un moteur en panne, ou osv-scanner qui ne trouve
 aucun manifeste à vérifier, ne ressort jamais comme un dépôt sain. Le résumé
-affiche la durée de chaque moteur.
+affiche la durée de chaque moteur. Les fichiers que semgrep ou gosec n'ont pas
+su lire (trop grands, syntaxe inconnue, code qui ne compile pas) sont comptés et
+nommés: une faille peut s'y trouver sans apparaître.
+
+La gravité d'une vulnérabilité publiée suit sa note CVSS (critique à partir de
+9, élevée à partir de 7, moyenne à partir de 4). Quand govulncheck établit que
+le code fautif n'est jamais appelé, elle descend d'un niveau. Sans note
+publiée, elle est moyenne, ou élevée si le code fautif est appelé.
 
 Les chemins des constats sont ramenés au dépôt (`internal/github/github.go:83`),
 quel que soit l'endroit où il a été cloné. Un même constat garde donc le même

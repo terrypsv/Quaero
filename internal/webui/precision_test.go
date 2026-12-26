@@ -4,12 +4,14 @@
 package webui
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/terrypsv/Quaero/internal/github"
 	"github.com/terrypsv/Quaero/internal/model"
 )
 
@@ -106,5 +108,24 @@ func TestLectureSansPhrase(t *testing.T) {
 	newServer(&fakeSearcher{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/read?q=+", nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("code = %d, attendu 400", rec.Code)
+	}
+}
+
+// subjectSearcher trouve bien plus de depots quand on ne demande que le sujet.
+type subjectSearcher struct{ fakeSearcher }
+
+func (s *subjectSearcher) Search(ctx context.Context, query string, limit, page int) ([]model.Repo, int, github.RateLimit, error) {
+	repos, total, rate, err := s.fakeSearcher.Search(ctx, query, limit, page)
+	if strings.HasPrefix(query, "secrets ") {
+		total = 5000
+	}
+	return repos, total, rate, err
+}
+
+// Le total annonce repond a la question posee, pas a sa version elargie.
+func TestTotalSansFormulationElargie(t *testing.T) {
+	f := &subjectSearcher{fakeSearcher{total: 183, repos: []model.Repo{{FullName: "a/b", Name: "b"}}}}
+	if out := search(t, newServer(f), "/api/search?q=scanner+de+secrets"); out.Total != 183 {
+		t.Errorf("total = %d, attendu 183", out.Total)
 	}
 }

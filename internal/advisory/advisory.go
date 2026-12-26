@@ -99,7 +99,7 @@ func Draft(rep *finding.Report, f finding.Finding) string {
 		b.WriteString(d + "\n\n")
 	}
 	if code := evidence(f, "code"); len(code) > 0 {
-		b.WriteString("Code at the reported location:\n\n```\n" + code[0] + "\n```\n\n")
+		b.WriteString("Code at the reported location:\n\n" + fenced(code[0]))
 	}
 	if rules := evidence(f, "rule"); len(rules) > 0 {
 		fmt.Fprintf(&b, "Rule: `%s`\n\n", rules[0])

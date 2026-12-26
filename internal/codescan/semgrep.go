@@ -64,12 +64,22 @@ func (s Semgrep) Scan(ctx context.Context, dir string) ([]finding.Finding, error
 	// --metrics=off: par defaut semgrep envoie des metriques des que ses regles
 	// viennent de son registre, dont une empreinte de l'adresse du projet. Quaero
 	// n'envoie rien sur ce qu'il analyse.
-	res, err := runTool(ctx, bin, dir,
-		"scan", "--config", s.config(), "--metrics=off", "--json", "--quiet", dir)
+	res, err := runTool(ctx, bin, dir, semgrepArgs(ctx, s.config(), dir)...)
 	if err != nil {
 		return nil, err
 	}
 	return interpretSemgrep(res)
+}
+
+// semgrepArgs rend les arguments de semgrep. --verbose lui fait dire quels
+// fichiers il a ecartes, et pourquoi il echoue: avec --quiet, une panne sortait
+// sans un mot. Le JSON reste seul sur la sortie standard.
+func semgrepArgs(ctx context.Context, config, dir string) []string {
+	args := []string{"scan", "--config", config, "--metrics=off", "--json", "--verbose"}
+	if untrusted(ctx) {
+		args = append(args, "--disable-nosem")
+	}
+	return append(args, dir)
 }
 
 // interpretSemgrep lit le code de sortie avant le JSON. Sans --error, semgrep
@@ -77,6 +87,10 @@ func (s Semgrep) Scan(ctx context.Context, dir string) ([]finding.Finding, error
 // tout autre code est une panne.
 func interpretSemgrep(res toolResult) ([]finding.Finding, error) {
 	if err := res.accept(0, 1); err != nil {
+		// Le journal detaille precede l'erreur: c'est sa fin qui la dit.
+		if res.stderrTail != "" {
+			return nil, fmt.Errorf("%s: code de sortie %d (...%s)", res.name, res.exitCode, res.stderrTail)
+		}
 		return nil, err
 	}
 	return parseSemgrepAt(res.stdout, res.root)
@@ -86,6 +100,55 @@ func interpretSemgrep(res toolResult) ([]finding.Finding, error) {
 
 type semgrepReport struct {
 	Results []semgrepResult `json:"results"`
+	Errors  []struct {
+		Path string `json:"path"`
+	} `json:"errors"`
+	// Paths manque dans les sorties d'anciennes versions: rien n'est alors
+	// affirme sur ce qui a ete lu.
+	Paths *struct {
+		Scanned []string `json:"scanned"`
+		Skipped []struct {
+			Path   string `json:"path"`
+			Reason string `json:"reason"`
+		} `json:"skipped"`
+	} `json:"paths"`
+}
+
+// skippedByChoice reconnait un fichier que semgrep ecarte d'office (tests,
+// dependances, fichiers hors du langage), par opposition a un fichier qu'il
+// n'a pas su lire.
+func skippedByChoice(reason string) bool {
+	switch reason {
+	case "exceeded_size_limit", "analysis_failed_parser_or_internal_error", "too_many_matches",
+		"minified", "insufficient_permissions":
+		return false
+	}
+	return true
+}
+
+// unread rend les constats sur ce que semgrep n'a pas analyse.
+func (r semgrepReport) unread(root string) []finding.Finding {
+	var files []string
+	for _, e := range r.Errors {
+		if e.Path != "" {
+			files = append(files, relTo(root, e.Path))
+		}
+	}
+	if r.Paths != nil {
+		for _, s := range r.Paths.Skipped {
+			if !skippedByChoice(s.Reason) {
+				files = append(files, relTo(root, s.Path))
+			}
+		}
+	}
+	switch {
+	case len(files) > 0:
+		return []finding.Finding{unreadFiles("semgrep", files)}
+	case r.Paths != nil && len(r.Paths.Scanned) == 0:
+		return []finding.Finding{nothingToCheck("semgrep", "aucun fichier a analyser",
+			"Verifier que le dossier contient du code versionne, hors des tests et des dependances.")}
+	}
+	return nil
 }
 
 type semgrepResult struct {
@@ -130,7 +193,7 @@ func parseSemgrepAt(raw []byte, root string) ([]finding.Finding, error) {
 		return nil, fmt.Errorf("sortie semgrep illisible: %w", err)
 	}
 
-	var out []finding.Finding
+	out := rep.unread(root)
 	for _, r := range rep.Results {
 		r.Path = relTo(root, r.Path)
 		// Sans compte semgrep, les lignes signalees arrivent remplacees par
@@ -181,17 +244,22 @@ func projectSemgrep(r semgrepResult) finding.Finding {
 	return out
 }
 
-// semgrepSeverity traduit l'echelle semgrep (ERROR/WARNING/INFO) vers le schema.
+// semgrepSeverity traduit les deux echelles de semgrep, l'ancienne
+// (ERROR/WARNING/INFO) et la nouvelle (CRITICAL a LOW), vers le schema. Un
+// niveau inconnu, d'une version a venir, se range au milieu: au plus bas, il
+// passerait inapercu.
 func semgrepSeverity(s string) finding.Severity {
 	switch strings.ToUpper(s) {
-	case "ERROR":
+	case "CRITICAL":
+		return finding.SeverityCritical
+	case "ERROR", "HIGH":
 		return finding.SeverityHigh
-	case "WARNING":
-		return finding.SeverityMedium
-	case "INFO":
+	case "INFO", "LOW":
 		return finding.SeverityLow
-	default:
+	case "INVENTORY", "EXPERIMENT":
 		return finding.SeverityInfo
+	default:
+		return finding.SeverityMedium
 	}
 }
 

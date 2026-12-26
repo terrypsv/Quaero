@@ -27,6 +27,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -114,7 +115,7 @@ func RunWith(ctx context.Context, dir, version string, opt Options, scanners ...
 	}
 
 	if opt.Untrusted {
-		ctx = withScanEnv(ctx, hardenedEnv())
+		ctx = withUntrusted(withScanEnv(ctx, hardenedEnv()))
 	}
 
 	host, _ := os.Hostname()
@@ -185,6 +186,7 @@ func RunWith(ctx context.Context, dir, version string, opt Options, scanners ...
 	fixCommands(found)
 	kept := pretri(abs, uniqueIDs(mergeSameLine(dedupe(found))))
 	tagUnused(kept, unused)
+	publishedSeverity(kept)
 	unusedFixes(kept)
 	// Comment corriger le code: le guide, regle par regle.
 	remedies(kept)
@@ -315,6 +317,25 @@ func partialScan(name string, failed []string) finding.Finding {
 		Remediation: "Souvent un depot qui ne vise pas ce systeme. Sinon, la raison dit ce qui a bloque.",
 		Declared:    finding.Bool(false),
 	}
+}
+
+// maxNamed borne le nombre de fichiers cites dans un constat d'analyse
+// partielle.
+const maxNamed = 8
+
+// unreadFiles est le constat laisse par un moteur qui n'a pas su lire certains
+// fichiers. Une faille peut s'y trouver sans que le rapport la montre.
+func unreadFiles(engine string, files []string) finding.Finding {
+	slices.Sort(files)
+	files = slices.Compact(files)
+	shown := files[:min(len(files), maxNamed)]
+	text := fmt.Sprintf("%d fichier(s) non analyses: %s", len(files), strings.Join(shown, ", "))
+	if more := len(files) - len(shown); more > 0 {
+		text += fmt.Sprintf(" et %d autre(s)", more)
+	}
+	out := partialScan(engine, []string{text})
+	out.Remediation = "Fichier trop grand, syntaxe que le moteur ne lit pas, ou code qui ne compile pas. Les relire a la main."
+	return out
 }
 
 // scanError est le constat laisse par un analyseur qui a echoue a l'execution.
