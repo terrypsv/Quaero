@@ -65,6 +65,8 @@ func (g Gosec) Scan(ctx context.Context, dir string) ([]finding.Finding, error) 
 		failed = append(failed, "recherche des go.mod arretee, depot trop grand")
 	}
 	var out []finding.Finding
+	note := noteOf(ctx)
+	note.Version = binVersion(ctx, bin)
 	ok := 0
 	for i, m := range mods {
 		args := append(append([]string{}, g.pre...), gosecArgs(ctx)...)
@@ -88,6 +90,9 @@ func (g Gosec) Scan(ctx context.Context, dir string) ([]finding.Finding, error) 
 			continue
 		}
 		ok++
+		read, unread := gosecCoverage(res.stdout)
+		note.Files += read
+		note.Unread += unread
 		out = append(out, fs...)
 	}
 	if ok == 0 {
@@ -139,6 +144,26 @@ type gosecReport struct {
 	Issues []gosecIssue `json:"Issues"`
 	// Errors porte, par fichier, ce que gosec n'a pas pu compiler.
 	Errors map[string]json.RawMessage `json:"Golang errors"`
+}
+
+// gosecCoverage rend le nombre de fichiers que gosec a lus, et celui qu'il n'a
+// pas pu compiler.
+func gosecCoverage(raw []byte) (read, unread int) {
+	var rep struct {
+		Errors map[string]json.RawMessage `json:"Golang errors"`
+		Stats  struct {
+			Files int `json:"files"`
+		} `json:"Stats"`
+	}
+	if json.Unmarshal(raw, &rep) != nil {
+		return 0, 0
+	}
+	for f := range rep.Errors {
+		if f != "" {
+			unread++
+		}
+	}
+	return rep.Stats.Files, unread
 }
 
 type gosecIssue struct {

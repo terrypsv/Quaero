@@ -150,3 +150,26 @@ func TestExportCommentCorriger(t *testing.T) {
 		t.Errorf("%d faux positifs pour un groupe:\n%s", n, md)
 	}
 }
+
+// L'export dit quels moteurs ont tourne, dans quelle version, et ce que le depot
+// leur demandait de taire. Un nom de fichier hostile n'ouvre rien.
+func TestExportMoteursEtExclusions(t *testing.T) {
+	rep := exportSample()
+	rep.Run.Context["moteurs"] = map[string]any{"semgrep": map[string]any{"version": "1.190.0", "fichiers": 65.0}}
+	rep.Run.Context["non_fiable"] = true
+	rep.Run.Context["annotations_exclusion"] = 12.0
+	rep.Run.Context["exclusions_ignorees"] = []any{".semgrepignore", "a`<b>"}
+	md := Markdown(rep, nil, nil, time.Now())
+	for _, want := range []string{"semgrep 1.190.0", "sur 65 fichiers", "12 annotations dans le code ignorées", "fichiers `.semgrepignore`, "} {
+		if !strings.Contains(md, want) {
+			t.Errorf("%q absent de l'export", want)
+		}
+	}
+	if strings.Contains(md, "a`<b>") {
+		t.Error("nom de fichier recopie sans protection")
+	}
+	// Un rapport d'avant n'a rien a dire de plus.
+	if md := Markdown(exportSample(), nil, nil, time.Now()); strings.Contains(md, "Exclusions") {
+		t.Error("exclusions annoncees sans donnee")
+	}
+}

@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -121,6 +123,7 @@ func (g Govulncheck) ScanBuild(ctx context.Context, dir string) ([]finding.Findi
 		return nil, nil, err
 	}
 	ctx = goWorkOff(ctx)
+	noteOf(ctx).Version = binVersion(ctx, bin)
 	all, more := GoModules(dir)
 	// Les modules d'exemple, de test ou de code tiers ne sont pas livres: un
 	// appel au code fautif y ferait passer la faille pour appelee.
@@ -195,6 +198,7 @@ func (g Govulncheck) ScanBuild(ctx context.Context, dir string) ([]finding.Findi
 			continue
 		}
 		run.system, run.module = st.sys.label, st.mod
+		run.anchor(dir)
 		if facts.goVersion == "" && run.sbom != nil {
 			facts.goVersion = run.sbom.GoVersion
 		}
@@ -406,6 +410,46 @@ func readGovulncheck(raw []byte) (gvcRun, error) {
 	return run, nil
 }
 
+// callSite rend l'endroit du code analyse d'ou part l'appel au symbole
+// vulnerable: la premiere etape de la trace qui appartient au module analyse.
+// La trace va du symbole fautif vers l'exterieur, son dernier cadre est dans ce
+// module. L'endroit du symbole lui-meme, lui, est dans la dependance: ce
+// fichier n'existe pas dans le depot.
+func (f gvcFinding) callSite() *gvcPosition {
+	if !f.reachable() {
+		return nil
+	}
+	own := f.Trace[len(f.Trace)-1].Module
+	for _, fr := range f.Trace {
+		if fr.Module == own && fr.Position != nil {
+			return fr.Position
+		}
+	}
+	return nil
+}
+
+// anchor ramene au depot les fichiers du module analyse, que govulncheck donne
+// relatifs a ce module, ou en chemin absolu selon les cas.
+func (r gvcRun) anchor(root string) {
+	for _, f := range r.best {
+		if len(f.Trace) == 0 {
+			continue
+		}
+		own := f.Trace[len(f.Trace)-1].Module
+		for _, fr := range f.Trace {
+			if fr.Module != own || fr.Position == nil || fr.Position.Filename == "" {
+				continue
+			}
+			name := fr.Position.Filename
+			if filepath.IsAbs(name) {
+				fr.Position.Filename = relTo(root, name)
+			} else {
+				fr.Position.Filename = path.Join(r.module, filepath.ToSlash(name))
+			}
+		}
+	}
+}
+
 // gvcKey designe une vulnerabilite dans un module: une meme entree peut
 // toucher x/net et stdlib, chacun a sa mise a jour.
 type gvcKey struct{ osv, module string }
@@ -558,8 +602,7 @@ func projectVuln(osv gvcOSV, f gvcFinding, where []string) finding.Finding {
 		Declared:    finding.Bool(false),
 	}
 
-	if len(f.Trace) > 0 && f.Trace[0].Position != nil {
-		p := f.Trace[0].Position
+	if p := f.callSite(); p != nil {
 		out.Evidence = append(out.Evidence, finding.Evidence{
 			Type: "location",
 			Data: fmt.Sprintf("%s:%d", p.Filename, p.Line),
@@ -600,8 +643,8 @@ func observedVuln(reach bool, f gvcFinding, where []string) string {
 	if reach {
 		fr := f.Trace[0]
 		loc := ""
-		if fr.Position != nil {
-			loc = fmt.Sprintf(" (%s:%d)", fr.Position.Filename, fr.Position.Line)
+		if p := f.callSite(); p != nil {
+			loc = fmt.Sprintf(", appele depuis %s:%d", p.Filename, p.Line)
 		}
 		at := ""
 		if len(where) > 0 {

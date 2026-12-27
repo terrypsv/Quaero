@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -68,7 +69,24 @@ func (s Semgrep) Scan(ctx context.Context, dir string) ([]finding.Finding, error
 	if err != nil {
 		return nil, err
 	}
+	*noteOf(ctx) = semgrepNote(res.stdout)
 	return interpretSemgrep(res)
+}
+
+// semgrepNote rend la version de semgrep et le nombre de fichiers lus.
+func semgrepNote(raw []byte) EngineNote {
+	var rep struct {
+		Version string `json:"version"`
+		semgrepReport
+	}
+	if json.Unmarshal(raw, &rep) != nil {
+		return EngineNote{}
+	}
+	note := EngineNote{Version: rep.Version, Unread: len(rep.unreadFiles(""))}
+	if rep.Paths != nil {
+		note.Files = len(rep.Paths.Scanned)
+	}
+	return note
 }
 
 // semgrepArgs rend les arguments de semgrep. --verbose lui fait dire quels
@@ -126,8 +144,8 @@ func skippedByChoice(reason string) bool {
 	return true
 }
 
-// unread rend les constats sur ce que semgrep n'a pas analyse.
-func (r semgrepReport) unread(root string) []finding.Finding {
+// unreadFiles rend, sans doublon, les fichiers que semgrep n'a pas su lire.
+func (r semgrepReport) unreadFiles(root string) []string {
 	var files []string
 	for _, e := range r.Errors {
 		if e.Path != "" {
@@ -141,6 +159,13 @@ func (r semgrepReport) unread(root string) []finding.Finding {
 			}
 		}
 	}
+	slices.Sort(files)
+	return slices.Compact(files)
+}
+
+// unread rend les constats sur ce que semgrep n'a pas analyse.
+func (r semgrepReport) unread(root string) []finding.Finding {
+	files := r.unreadFiles(root)
 	switch {
 	case len(files) > 0:
 		return []finding.Finding{unreadFiles("semgrep", files)}
@@ -226,6 +251,9 @@ func projectSemgrep(r semgrepResult) finding.Finding {
 		Remediation: genericRemediation,
 		Declared:    finding.Bool(false),
 	}
+	if !knownSemgrepLevel(r.Extra.Severity) {
+		out.Observed += fmt.Sprintf(" (niveau semgrep inconnu: %q, range en moyenne)", r.Extra.Severity)
+	}
 	if code := strings.TrimSpace(r.Extra.Lines); code != "" {
 		out.Evidence = append(out.Evidence, finding.Evidence{Type: "code", Data: code})
 	}
@@ -261,6 +289,15 @@ func semgrepSeverity(s string) finding.Severity {
 	default:
 		return finding.SeverityMedium
 	}
+}
+
+// knownSemgrepLevel dit si semgrepSeverity connait ce niveau.
+func knownSemgrepLevel(s string) bool {
+	switch strings.ToUpper(s) {
+	case "CRITICAL", "HIGH", "MEDIUM", "LOW", "ERROR", "WARNING", "INFO", "INVENTORY", "EXPERIMENT":
+		return true
+	}
+	return false
 }
 
 // cweList normalise le champ cwe, chaine ou liste, et en extrait les

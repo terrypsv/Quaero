@@ -150,16 +150,21 @@ func watchClone(ctx context.Context, dir string) (context.Context, func()) {
 // c'est l'audite qui choisirait ce que l'audit ne voit pas.
 var muzzles = map[string]bool{".semgrepignore": true, "osv-scanner.toml": true}
 
+// listMuzzles rend ceux d'un dossier local, qui n'est jamais modifie.
+func listMuzzles(dir string) ([]string, error) { return walkMuzzles(dir, false) }
+
 // removeMuzzles les retire d'un clone et rend leur chemin dans le depot, pour
 // que le rapport le dise. Tout passe par os.Root: rien n'est efface hors du
 // clone, meme si un dossier devient un lien pendant le parcours.
-func removeMuzzles(dir string) ([]string, error) {
+func removeMuzzles(dir string) ([]string, error) { return walkMuzzles(dir, true) }
+
+func walkMuzzles(dir string, remove bool) ([]string, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	var removed []string
+	var found []string
 	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
@@ -169,11 +174,13 @@ func removeMuzzles(dir string) ([]string, error) {
 		case d.IsDir(), !muzzles[d.Name()]:
 			return nil
 		}
-		if err := root.Remove(p); err != nil {
-			return err
+		if remove {
+			if err := root.Remove(p); err != nil {
+				return err
+			}
 		}
-		removed = append(removed, p)
+		found = append(found, p)
 		return nil
 	})
-	return removed, err
+	return found, err
 }

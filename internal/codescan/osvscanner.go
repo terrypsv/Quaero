@@ -50,6 +50,7 @@ func (o OSVScanner) Scan(ctx context.Context, dir string) ([]finding.Finding, er
 	if err != nil {
 		return nil, err
 	}
+	noteOf(ctx).Version = binVersion(ctx, bin)
 	res, err := runTool(ctx, bin, dir, "--format", "json", "-r", dir)
 	if err != nil {
 		return nil, err

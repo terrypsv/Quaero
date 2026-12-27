@@ -99,7 +99,7 @@ func runScan(target, jsonPath string, timeout time.Duration, distrust bool) (int
 		return 2, err
 	}
 	defer cleanup()
-	muzzled, err := quiet(dir, untrusted)
+	muzzled, err := muzzlesOf(dir, untrusted)
 	if err != nil {
 		return 2, err
 	}
@@ -122,14 +122,14 @@ func runScan(target, jsonPath string, timeout time.Duration, distrust bool) (int
 	// clone, qui ne dit rien a personne.
 	rep.Run.Context["cible"] = label
 	stampMachine(rep)
-	stampMuzzles(rep, muzzled)
+	muzzled.stamp(rep)
 	// Le commit analyse: un signalement doit dire quelle revision a ete lue,
 	// le depot ayant pu changer entre le scan et l'envoi.
 	if commit := headCommit(ctx, dir); commit != "" {
 		rep.Run.Context["commit"] = commit
 	}
-	if len(muzzled) > 0 {
-		fmt.Printf("Fichiers d'exclusion du depot ignores: %s\n", printable(strings.Join(muzzled, ", ")))
+	for _, line := range exclusionLines(muzzled, rep, untrusted) {
+		fmt.Println(line)
 	}
 	if untrusted {
 		fmt.Println("Depot tiers: environnement des moteurs durci. Pour du code douteux, scanner dans une machine jetable.")
@@ -164,7 +164,7 @@ func runScan(target, jsonPath string, timeout time.Duration, distrust bool) (int
 		fmt.Printf(", %d doublon(s) entre moteurs fusionne(s)", merged)
 	}
 	fmt.Println()
-	if line := durationsLine(rep.Run.Context["durees_s"]); line != "" {
+	if line := enginesLine(rep); line != "" {
 		fmt.Println(line)
 	}
 	if offProduct > 0 {
@@ -196,25 +196,63 @@ func runScan(target, jsonPath string, timeout time.Duration, distrust bool) (int
 	return 0, nil
 }
 
-// quiet retire d'un clone les fichiers par lesquels le depot ferait taire les
-// moteurs. Un dossier local n'est jamais modifie.
-func quiet(dir string, clone bool) ([]string, error) {
-	if !clone {
-		return nil, nil
-	}
-	removed, err := removeMuzzles(dir)
-	if err != nil {
-		return nil, fmt.Errorf("fichiers d'exclusion du depot non retires: %w", err)
-	}
-	return removed, nil
+// muzzleReport porte les fichiers d'exclusion trouves dans la cible.
+type muzzleReport struct {
+	files []string
+	// removed dit qu'ils ont ete retires avant l'analyse.
+	removed bool
 }
 
-// stampMuzzles note dans le rapport les exclusions du depot qui ont ete
-// ignorees: leur presence est deja une information.
-func stampMuzzles(rep *finding.Report, removed []string) {
-	if len(removed) > 0 {
-		rep.Run.Context["exclusions_ignorees"] = removed
+// muzzlesOf retire d'un clone les fichiers par lesquels le depot ferait taire
+// les moteurs. Dans un dossier local, jamais modifie, il les nomme seulement.
+func muzzlesOf(dir string, clone bool) (muzzleReport, error) {
+	if !clone {
+		// Une lecture en echec ne doit pas empecher l'analyse d'un dossier
+		// de confiance: les moteurs diront ce qu'ils n'ont pas pu lire.
+		files, _ := listMuzzles(dir)
+		return muzzleReport{files: files}, nil
 	}
+	files, err := removeMuzzles(dir)
+	if err != nil {
+		return muzzleReport{}, fmt.Errorf("fichiers d'exclusion du depot non retires: %w", err)
+	}
+	return muzzleReport{files: files, removed: true}, nil
+}
+
+// stamp note dans le rapport les exclusions du depot, et ce qu'elles sont
+// devenues: leur presence est deja une information.
+func (m muzzleReport) stamp(rep *finding.Report) {
+	switch {
+	case len(m.files) == 0:
+	case m.removed:
+		rep.Run.Context["exclusions_ignorees"] = m.files
+	default:
+		rep.Run.Context["exclusions_respectees"] = m.files
+	}
+}
+
+// exclusionLines dit a l'operateur ce que l'auteur du depot voulait taire.
+func exclusionLines(m muzzleReport, rep *finding.Report, untrusted bool) []string {
+	var out []string
+	if len(m.files) > 0 {
+		what := "respectes"
+		if m.removed {
+			what = "ignores"
+		}
+		out = append(out, fmt.Sprintf("Fichiers d'exclusion du depot, %s: %s", what, printable(strings.Join(m.files, ", "))))
+	}
+	if n, _ := rep.Run.Context["annotations_exclusion"].(int); n > 0 {
+		what := "respectees"
+		if untrusted {
+			what = "ignorees"
+		}
+		least := ""
+		if rep.Run.Context["annotations_exclusion_partiel"] != nil {
+			least = " au moins"
+		}
+		out = append(out, fmt.Sprintf("Annotations d'exclusion dans le code, %s: %d%s", what, n, least))
+	}
+	return out
 }
 
 // printable remplace les caracteres de controle et de mise en forme invisible
@@ -236,11 +274,12 @@ var errInterrupted = errors.New("scan interrompu, aucun rapport ecrit")
 // sans ce nettoyage, ils survivraient a Quaero avec le clone ouvert.
 var stopSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT}
 
-// durationsLine resume le temps passe par chaque moteur, pour voir ou part la
-// duree d'un scan. Vide si aucun moteur n'a tourne.
-func durationsLine(v any) string {
-	d, ok := v.(map[string]float64)
-	if !ok || len(d) == 0 {
+// enginesLine dit, pour chaque moteur, sa version, son temps et ce qu'il a lu.
+// Vide si aucun moteur n'a tourne.
+func enginesLine(rep *finding.Report) string {
+	d, _ := rep.Run.Context["durees_s"].(map[string]float64)
+	notes, _ := rep.Run.Context["moteurs"].(map[string]codescan.EngineNote)
+	if len(d) == 0 {
 		return ""
 	}
 	names := make([]string, 0, len(d))
@@ -250,9 +289,17 @@ func durationsLine(v any) string {
 	sort.Strings(names)
 	parts := make([]string, 0, len(names))
 	for _, n := range names {
-		parts = append(parts, fmt.Sprintf("%s %.1fs", n, d[n]))
+		note, part := notes[n], n
+		if note.Version != "" {
+			part += " " + printable(note.Version)
+		}
+		part += fmt.Sprintf(" %.1fs", d[n])
+		if note.Files > 0 {
+			part += fmt.Sprintf(" %d fichiers", note.Files)
+		}
+		parts = append(parts, part)
 	}
-	return "Durees: " + strings.Join(parts, ", ")
+	return "Moteurs: " + strings.Join(parts, ", ")
 }
 
 // minutes ecrit un delai pour un humain: « 15 min », « 90 s ». Zero ou moins

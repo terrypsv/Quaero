@@ -164,6 +164,8 @@ de ce qui tient.
       quand il permet plus que nécessaire
 - [x] Quaero passe lui-même govulncheck, staticcheck et gosec en CI, pour les
       trois systèmes publiés, chaque exception justifiée dans le code
+- [x] Version des moteurs, fichiers lus et exclusions demandées par le dépôt,
+      dans la page, l'export et la console
 - [ ] Décisions de tri aussi sur les dépendances vulnérables
 - [ ] Bac à sable d'exécution pour analyser un dépôt tiers non fiable
 - [ ] En dernier recours seulement, tri assisté par un modèle de langage

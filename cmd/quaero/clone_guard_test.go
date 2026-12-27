@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/terrypsv/Quaero/internal/finding"
 )
 
 func TestParseGitVersion(t *testing.T) {
@@ -149,5 +151,30 @@ func TestPrintable(t *testing.T) {
 	}
 	if got := printable("élevée, 100 %"); got != "élevée, 100 %" {
 		t.Errorf("texte ordinaire change: %q", got)
+	}
+}
+
+// Un dossier local n'est jamais modifie: ses fichiers d'exclusion sont nommes, et
+// l'operateur sait qu'ils ont compte.
+func TestExclusionsDUnDossierLocal(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, ".semgrepignore")
+	if err := os.WriteFile(p, []byte("*"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := muzzlesOf(dir, false)
+	if err != nil || m.removed || len(m.files) != 1 {
+		t.Fatalf("%+v %v", m, err)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Error("fichier d'un dossier local efface")
+	}
+	rep := finding.NewReport(finding.Tool{}, "h", map[string]any{"annotations_exclusion": 2})
+	m.stamp(rep)
+	if rep.Run.Context["exclusions_respectees"] == nil || rep.Run.Context["exclusions_ignorees"] != nil {
+		t.Errorf("contexte = %v", rep.Run.Context)
+	}
+	if lines := strings.Join(exclusionLines(m, rep, false), "\n"); !strings.Contains(lines, "respectes: .semgrepignore") || !strings.Contains(lines, "respectees: 2") {
+		t.Errorf("console:\n%s", lines)
 	}
 }
