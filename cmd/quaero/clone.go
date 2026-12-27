@@ -77,7 +77,7 @@ func cloneEnv(token string) []string {
 		if n < 0 {
 			n = 0
 		}
-		basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
+		basic := basicAuth(token)
 		env = append(env,
 			fmt.Sprintf("GIT_CONFIG_COUNT=%d", n+1),
 			fmt.Sprintf("GIT_CONFIG_KEY_%d=http.https://github.com/.extraheader", n),
@@ -202,13 +202,13 @@ func cloneError(ref repo.Ref, out string, err error, withToken bool) error {
 	case unreachable(out):
 		return fail("reseau", "github.com ne repond pas, verifier la connexion")
 	case withToken && needsAuth(out):
-		return fail("jeton_refuse", "GitHub refuse le jeton (expire ou revoque). Le remplacer avec quaero -save-token")
+		return fail("jeton_refuse", "GitHub refuse le jeton (expire ou revoque). Le remplacer avec quaero -save-token -")
 	case withToken && denied(out):
 		return fail("jeton_sans_acces", "le jeton n'a pas acces a %s. Lui donner la lecture de ce depot, ou analyser son dossier", ref)
 	case withToken && notFound(out):
 		return fail("introuvable", "%s n'existe pas, ou le jeton ne le voit pas", ref)
 	case needsAuth(out) || denied(out) || notFound(out):
-		return fail("prive", "%s n'existe pas ou est prive. Un depot prive demande un jeton qui peut le lire (quaero -save-token)", ref)
+		return fail("prive", "%s n'existe pas ou est prive. Un depot prive demande un jeton qui peut le lire (quaero -save-token -)", ref)
 	case out == "":
 		return fail("clone", "clone de %s impossible (%v)", ref, err)
 	}
@@ -244,7 +244,20 @@ func runClone(ctx context.Context, git string, ref repo.Ref, dir, token string) 
 	proctree.Prepare(cmd)
 	cmd.Env = cloneEnv(token)
 	out, err := cmd.CombinedOutput()
-	return string(out), err
+	return redact(string(out), token), err
+}
+
+// redact retire un jeton d'un texte, tel quel ou code pour l'en-tete: la sortie
+// de git se retrouve dans un message d'erreur, puis a l'ecran.
+func redact(s, token string) string {
+	if token == "" {
+		return s
+	}
+	return strings.NewReplacer(basicAuth(token), "***", token, "***").Replace(s)
+}
+
+func basicAuth(token string) string {
+	return base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
 }
 
 // cloneDirPrefix nomme les clones temporaires, pour les reconnaitre s'il en

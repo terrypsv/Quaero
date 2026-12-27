@@ -160,6 +160,8 @@ de ce qui tient.
       hors sujet et ceux que personne n'a encore éprouvés
 - [x] -audit et l'interface passent par la même recherche, mêmes dépôts, même
       ordre, desserrage et recherche incomplète annoncés
+- [x] Jeton GitHub rangé dans le coffre du système, repli annoncé, avertissement
+      quand il permet plus que nécessaire
 - [ ] Décisions de tri aussi sur les dépendances vulnérables
 - [ ] Bac à sable d'exécution pour analyser un dépôt tiers non fiable
 - [ ] En dernier recours seulement, tri assisté par un modèle de langage

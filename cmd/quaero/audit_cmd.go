@@ -28,6 +28,8 @@ func runAudit(phrase string, limit int, jsonPath string) (int, error) {
 		return 2, err
 	}
 
+	tellNotices(client.Notices)
+
 	// Ctrl+C arrete la requete en cours, et le second quitte tout de suite.
 	ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 	defer stop()

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -24,18 +25,18 @@ func withHome(t *testing.T) string {
 func TestSaveAndLoadToken(t *testing.T) {
 	withHome(t)
 
-	if got := LoadToken(); got != "" {
+	if got := loadStored().Token; got != "" {
 		t.Errorf("premier demarrage: jeton = %q, want vide", got)
 	}
 
-	path, err := SaveToken("  jeton-de-test  ")
+	saved, err := SaveToken("  jeton-de-test  ")
 	if err != nil {
 		t.Fatalf("SaveToken: %v", err)
 	}
-	if filepath.Base(path) != configFile {
-		t.Errorf("chemin = %q", path)
+	if filepath.Base(saved.Where) != configFile || saved.Plain == nil {
+		t.Errorf("range dans %+v", saved)
 	}
-	if got := LoadToken(); got != "jeton-de-test" {
+	if got := loadStored().Token; got != "jeton-de-test" {
 		t.Errorf("jeton relu = %q, les espaces devaient etre elagues", got)
 	}
 }
@@ -48,11 +49,11 @@ func TestStoredTokenIsOwnerOnly(t *testing.T) {
 	}
 	withHome(t)
 
-	path, err := SaveToken("secret")
+	saved, err := SaveToken("secret")
 	if err != nil {
 		t.Fatalf("SaveToken: %v", err)
 	}
-	info, err := os.Stat(path)
+	info, err := os.Stat(saved.Where)
 	if err != nil {
 		t.Fatalf("Stat: %v", err)
 	}
@@ -73,10 +74,10 @@ func TestForgetToken(t *testing.T) {
 	if _, err := SaveToken("secret"); err != nil {
 		t.Fatalf("SaveToken: %v", err)
 	}
-	if _, err := ForgetToken(); err != nil {
+	if err := ForgetToken(); err != nil {
 		t.Fatalf("ForgetToken: %v", err)
 	}
-	if got := LoadToken(); got != "" {
+	if got := loadStored().Token; got != "" {
 		t.Errorf("jeton toujours present: %q", got)
 	}
 }
@@ -84,18 +85,28 @@ func TestForgetToken(t *testing.T) {
 // Oublier un jeton absent n'est pas une erreur: c'est deja l'etat voulu.
 func TestForgetIsIdempotent(t *testing.T) {
 	withHome(t)
-	if _, err := ForgetToken(); err != nil {
+	if err := ForgetToken(); err != nil {
 		t.Errorf("ForgetToken sur un fichier absent: %v", err)
 	}
 }
 
-func TestCorruptConfigIsTreatedAsAbsent(t *testing.T) {
+// Un fichier illisible ne bloque pas Quaero, mais il se dit: sinon la recherche
+// passe en anonyme sans que personne sache pourquoi. Le message ne cite rien du
+// contenu.
+func TestCorruptConfigIsReported(t *testing.T) {
 	home := withHome(t)
 	path := filepath.Join(home, configDir, configFile)
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
-	_ = os.WriteFile(path, []byte("{ ceci n est pas du json"), 0o600)
+	_ = os.WriteFile(path, []byte(`{"token": "ghp_secret`), 0o600)
 
-	if got := LoadToken(); got != "" {
-		t.Errorf("configuration illisible: jeton = %q, want vide", got)
+	c := loadStored()
+	if c.Token != "" || len(c.Notices) != 1 || !strings.Contains(c.Notices[0], path) {
+		t.Fatalf("configuration illisible: %+v", c)
+	}
+	if strings.Contains(c.Notices[0], "ghp_") {
+		t.Errorf("le message cite le jeton: %s", c.Notices[0])
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Error("un fichier illisible ne doit pas etre efface")
 	}
 }

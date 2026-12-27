@@ -44,8 +44,9 @@ func resolveScanTarget(ctx context.Context, target string) (dir, label string, u
 			"%q n'est ni un dossier local ni une reference de depot GitHub (owner/repo ou une URL github.com)", target)
 	}
 	fmt.Fprintf(os.Stderr, "clone de %s...\n", ref)
-	token, _ := github.ResolveToken()
-	dir, cleanup, err = cloneRepo(ctx, ref, token)
+	cred := github.Resolve()
+	tellNotices(cred.Notices)
+	dir, cleanup, err = cloneRepo(ctx, ref, cred.Token)
 	if err != nil {
 		return "", "", false, func() {}, err
 	}

@@ -42,6 +42,8 @@ type Client struct {
 	// Source says where Token was read, so that a refused credential points
 	// at the place to fix rather than at a variable that may not even be set.
 	Source string
+	// Notices are what to tell the user about the stored token, never the token.
+	Notices []string
 }
 
 // RateLimit is what the API says about the budget left.
@@ -65,12 +67,13 @@ type RateLimit struct {
 // par une creation de jeton. L'audit, lui, n'en a pas besoin pour un depot
 // public.
 func New() (*Client, error) {
-	token, source := resolveToken()
+	c := Resolve()
 	return &Client{
 		HTTP:    &http.Client{Timeout: 20 * time.Second},
-		Token:   token,
+		Token:   c.Token,
 		BaseURL: apiBase,
-		Source:  source,
+		Source:  c.Source,
+		Notices: c.Notices,
 	}, nil
 }
 
@@ -80,29 +83,24 @@ func New() (*Client, error) {
 const (
 	SourceGitHubToken = "GITHUB_TOKEN" // #nosec G101 -- nom de variable, aucun secret
 	SourceGHToken     = "GH_TOKEN"     // #nosec G101 -- nom de variable, aucun secret
+	SourceVault       = "coffre"
 	SourceFile        = "fichier"
 )
 
 // Anonymous dit si le client interroge GitHub sans jeton.
 func (c *Client) Anonymous() bool { return c.Token == "" }
 
-// ResolveToken rend le jeton de l'utilisateur et l'endroit ou il a ete lu, ou
-// deux chaines vides. Il sert aussi a cloner un depot prive que ce jeton peut
-// lire.
-func ResolveToken() (token, source string) { return resolveToken() }
-
-// resolveToken returns the first credential found and where it came from.
-func resolveToken() (token, source string) {
+// Resolve rend le premier jeton trouve et l'endroit ou il a ete lu: une
+// variable d'environnement, puis le coffre du systeme, puis le fichier. Il sert
+// aussi a cloner un depot prive que ce jeton peut lire.
+func Resolve() Credential {
 	if t := strings.TrimSpace(os.Getenv("GITHUB_TOKEN")); t != "" {
-		return t, SourceGitHubToken
+		return Credential{Token: t, Source: SourceGitHubToken}
 	}
 	if t := strings.TrimSpace(os.Getenv("GH_TOKEN")); t != "" {
-		return t, SourceGHToken
+		return Credential{Token: t, Source: SourceGHToken}
 	}
-	if t := LoadToken(); t != "" {
-		return t, SourceFile
-	}
-	return "", ""
+	return loadStored()
 }
 
 // refusedTokenHint says where the refused credential was read and what to do
@@ -112,6 +110,8 @@ func refusedTokenHint(source string) string {
 	switch source {
 	case SourceGitHubToken, SourceGHToken:
 		return fmt.Sprintf("lu dans la variable %s, la remplacer, ou la retirer si un jeton est enregistre avec -save-token", source)
+	case SourceVault:
+		return "range dans le coffre du systeme, expire ou revoque, le remplacer avec -save-token ou l'oublier avec -forget-token"
 	case SourceFile:
 		path, err := ConfigPath()
 		if err != nil {
@@ -293,7 +293,7 @@ func apiError(status int, payload searchResponse, rate RateLimit, source string)
 		if rate.Remaining == 0 {
 			msg := fmt.Sprintf("quota GitHub epuise, reinitialisation a %s", rate.ResetAt.Local().Format("15:04:05"))
 			if source == "" {
-				msg += ". Sans jeton, GitHub limite la recherche a 10 requetes par minute: quaero -save-token <jeton> pour passer a 30"
+				msg += ". Sans jeton, GitHub limite la recherche a 10 requetes par minute: quaero -save-token - pour passer a 30"
 			}
 			return fmt.Errorf("%s", msg)
 		}

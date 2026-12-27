@@ -12,26 +12,28 @@ import (
 
 // L'ordre de lecture du jeton est la cle du diagnostic: la variable gagne sur
 // le fichier, et la source retenue est celle que le message d'erreur nommera.
+func resolved() (string, string) { c := Resolve(); return c.Token, c.Source }
+
 func TestResolveTokenOrdreEtSource(t *testing.T) {
 	withHome(t)
 	t.Setenv("GITHUB_TOKEN", "")
 	t.Setenv("GH_TOKEN", "")
 
-	if tok, src := resolveToken(); tok != "" || src != "" {
+	if tok, src := resolved(); tok != "" || src != "" {
 		t.Fatalf("rien de configure: obtenu %q depuis %q", tok, src)
 	}
 	if _, err := SaveToken("depuis-fichier"); err != nil {
 		t.Fatal(err)
 	}
-	if tok, src := resolveToken(); tok != "depuis-fichier" || src != SourceFile {
+	if tok, src := resolved(); tok != "depuis-fichier" || src != SourceFile {
 		t.Errorf("fichier seul: obtenu %q depuis %q", tok, src)
 	}
 	t.Setenv("GH_TOKEN", " depuis-gh ")
-	if tok, src := resolveToken(); tok != "depuis-gh" || src != SourceGHToken {
+	if tok, src := resolved(); tok != "depuis-gh" || src != SourceGHToken {
 		t.Errorf("GH_TOKEN devant le fichier: obtenu %q depuis %q", tok, src)
 	}
 	t.Setenv("GITHUB_TOKEN", "depuis-github")
-	if tok, src := resolveToken(); tok != "depuis-github" || src != SourceGitHubToken {
+	if tok, src := resolved(); tok != "depuis-github" || src != SourceGitHubToken {
 		t.Errorf("GITHUB_TOKEN devant tout: obtenu %q depuis %q", tok, src)
 	}
 }
@@ -45,6 +47,7 @@ func TestJetonRefuseNommeSaSource(t *testing.T) {
 		attendu []string
 		absent  string
 	}{
+		{SourceVault, []string{"coffre", "-save-token", "-forget-token"}, "GITHUB_TOKEN"},
 		{SourceFile, []string{home, "-save-token", "-forget-token"}, "GITHUB_TOKEN"},
 		{SourceGHToken, []string{"variable GH_TOKEN"}, "-forget-token"},
 		{SourceGitHubToken, []string{"variable GITHUB_TOKEN"}, "-forget-token"},
