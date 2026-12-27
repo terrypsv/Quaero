@@ -31,7 +31,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:7777", "adresse d'ecoute")
 	noBrowser := flag.Bool("no-browser", false, "ne pas ouvrir l'interface dans le navigateur au lancement")
 	showVersion := flag.Bool("version", false, "afficher la version et quitter")
-	saveToken := flag.String("save-token", "", "enregistrer un jeton GitHub et quitter")
+	saveToken := flag.String("save-token", "", "enregistrer un jeton GitHub dans le coffre du systeme et quitter, - pour le lire sur l'entree standard")
 	forget := flag.Bool("forget-token", false, "oublier le jeton enregistre et quitter")
 	auditQuery := flag.String("audit", "", "auditer la sante des depots correspondant a cette requete, puis quitter")
 	auditJSON := flag.String("audit-json", "", "avec -audit: ecrire le rapport au schema partage dans ce fichier")
@@ -50,22 +50,18 @@ func main() {
 		return
 	}
 	if *forget {
-		path, err := github.ForgetToken()
-		if err != nil {
+		if err := github.ForgetToken(); err != nil {
 			fmt.Fprintf(os.Stderr, "erreur: %v\n", err)
 			os.Exit(2)
 		}
-		fmt.Printf("jeton oublie (%s)\n", path)
+		fmt.Println("jeton oublie, dans le coffre du systeme comme dans le fichier")
 		return
 	}
 	if *saveToken != "" {
-		path, err := github.SaveToken(*saveToken)
-		if err != nil {
+		if err := runSaveToken(*saveToken); err != nil {
 			fmt.Fprintf(os.Stderr, "erreur: %v\n", err)
 			os.Exit(2)
 		}
-		fmt.Printf("jeton enregistre dans %s\n", path)
-		fmt.Println("Il sera utilise automatiquement aux prochains demarrages.")
 		return
 	}
 	if *auditQuery != "" {
@@ -95,12 +91,14 @@ func main() {
 		fmt.Fprintf(os.Stderr, "erreur: %v\n", err)
 		os.Exit(2)
 	}
+	tellNotices(client.Notices)
+	warnScopes(client)
 	// Sans jeton, Quaero tourne quand meme: chacun peut l'essayer sans rien
 	// creer. La recherche est alors limitee par GitHub, l'audit d'un depot
 	// public ne change pas.
 	if client.Anonymous() {
 		fmt.Fprintln(os.Stderr, "sans jeton GitHub: recherche limitee a 10 requetes par minute, audit inchange.")
-		fmt.Fprintln(os.Stderr, "Pour 30 par minute, un jeton sans aucune permission suffit: quaero -save-token <jeton>")
+		fmt.Fprintln(os.Stderr, "Pour 30 par minute, un jeton sans aucune permission suffit: quaero -save-token -")
 	}
 	// Le jeton de session est garde entre deux lancements: un onglet ouvert
 	// avant une relance le connait et reprend, sans nouvel onglet.

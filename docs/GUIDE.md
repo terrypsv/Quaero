@@ -111,27 +111,42 @@ recherche à 30 requêtes par minute.
 
 Le plus simple est de l'enregistrer une fois:
 
-```bash
-./quaero -save-token <jeton>
-./quaero
+```text
+quaero -save-token -                       colle le jeton, puis Entrée
+Get-Clipboard | quaero -save-token -       depuis le presse-papiers, Windows
+pbpaste | quaero -save-token -             depuis le presse-papiers, macOS
 ```
 
-Il est écrit dans `~/.quaero/config.json`, en lecture réservée au propriétaire.
-`./quaero -forget-token` l'efface.
+Le tiret fait lire le jeton sur l'entrée standard. Écrit sur la ligne de
+commande, il resterait dans l'historique du terminal.
+
+Il est rangé dans le coffre du système, le Gestionnaire d'identifiants de
+Windows, le Trousseau de macOS, ou le coffre du bureau sous Linux. Celui-ci
+demande `secret-tool`, du paquet `libsecret-tools` sous Debian, Ubuntu et Kali.
+Sans coffre utilisable, Quaero le dit et écrit le jeton en clair dans
+`~/.quaero/config.json`, lisible par son propriétaire seul. Un jeton enregistré
+par une version précédente quitte ce fichier au premier démarrage, et le fichier
+est effacé une fois le jeton relu dans le coffre. `quaero -forget-token` l'oublie
+partout.
+
+Le coffre protège le jeton d'une sauvegarde, d'un dossier synchronisé ou d'un
+disque copié. Il ne le protège pas d'un programme malveillant déjà lancé sous le
+même compte. Un jeton sans permission reste donc la meilleure protection, et
+Quaero prévient quand un jeton classique permet davantage.
 
 Pour une session seulement, la variable d'environnement fonctionne toujours et
-prime sur le fichier:
+prime sur le jeton enregistré:
 
 ```bash
 export GITHUB_TOKEN=...        # bash
 $env:GITHUB_TOKEN="..."        # PowerShell
 ```
 
-Le jeton est cherché dans cet ordre, `GITHUB_TOKEN`, `GH_TOKEN`, puis le
-fichier. GitHub répond `Bad credentials` de la même façon pour un jeton expiré,
+Le jeton est cherché dans cet ordre, `GITHUB_TOKEN`, `GH_TOKEN`, puis le jeton
+enregistré. GitHub répond `Bad credentials` de la même façon pour un jeton expiré,
 révoqué ou mal copié, alors un refus nomme l'endroit où le jeton a été lu et le
 remède qui va avec (remplacer la variable, ou `-save-token` / `-forget-token`
-pour le fichier).
+pour le jeton enregistré).
 
 Le quota de recherche reste affiché en haut de la page, dès l'ouverture, pour
 qu'une coupure se voie venir plutôt que de surprendre. GitHub autorise 30

@@ -898,7 +898,7 @@ function drawQuota() {
   // Sans jeton, GitHub accorde moins: la page le dit, et comment en avoir plus.
   $("quota-lib").textContent = q.anonymous ? "quota GitHub sans jeton" : "quota GitHub, par minute";
   box.title = (q.anonymous
-    ? "Sans jeton, GitHub autorise " + q.limit + " requêtes de recherche par minute. Un jeton sans aucune permission en donne 30, avec quaero -save-token <jeton>. "
+    ? "Sans jeton, GitHub autorise " + q.limit + " requêtes de recherche par minute. Un jeton sans aucune permission en donne 30, avec quaero -save-token -. "
     : "GitHub autorise " + q.limit + " requêtes de recherche par minute et par compte, quel que soit l'abonnement. ")
     + "Une recherche approfondie en coûte 5, une rapide 1, l'option toutes langues jusqu'à 6 de plus.";
   $("quota-n").innerHTML = q.remaining + "<small> / " + q.limit + "</small>";
@@ -1490,7 +1490,7 @@ var CLONE_ERRORS = {
   prive: function (r) { return "« " + r + " » n'existe pas ou est privé. Un dépôt privé demande un jeton qui peut le lire."; },
   jeton_sans_acces: function (r) { return "Ton jeton n'a pas accès à « " + r + " ». Donne-lui la lecture de ce dépôt, ou analyse son dossier."; },
   introuvable: function (r) { return "« " + r + " » n'existe pas, ou ton jeton ne le voit pas."; },
-  jeton_refuse: function () { return "GitHub refuse ton jeton, expiré ou révoqué. Remplace-le avec quaero -save-token."; },
+  jeton_refuse: function () { return "GitHub refuse ton jeton, expiré ou révoqué. Remplace-le avec quaero -save-token -."; },
   git_ancien: function () { return "Ton git est trop ancien pour cloner un dépôt tiers sans risque. Mets-le à jour, ou analyse un dossier déjà cloné."; },
   git_illisible: function () { return "La version de git ne se lit pas. Vérifie son installation."; },
   trop_grand: function (r) { return "« " + r + " » est trop grand pour être cloné d'ici. Clone-le toi-même, puis analyse son dossier."; },

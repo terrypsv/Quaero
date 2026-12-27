@@ -43,7 +43,7 @@ l'envoies au mainteneur.
 2. Lance `quaero`. L'interface s'ouvre dans ton navigateur.
 3. Facultatif. Sans jeton, GitHub limite la recherche à 10 requêtes par
    minute. Un jeton sans aucune permission en donne 30, à enregistrer une fois
-   avec `quaero -save-token <jeton>`.
+   avec `quaero -save-token -`, qui le range dans le coffre du système.
 
 Pour auditer, il faut git et les outils d'analyse. Un outil absent est signalé
 dans le rapport, jamais ignoré en silence.
