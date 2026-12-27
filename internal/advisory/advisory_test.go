@@ -186,3 +186,16 @@ func TestBrouillonVersionEchappee(t *testing.T) {
 		t.Errorf("version non echappee:\n%s", d)
 	}
 }
+
+// Un extrait qui contient lui-meme une cloture ne sort pas de son bloc.
+func TestExtraitNeFermePasSonBloc(t *testing.T) {
+	rep := report()
+	f, err := Find(rep, "QRO-SEMGREP-tainted-sql-string-app-db-py-42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Evidence[0].Data = "a\n```\n# Titre injecte\n````\nb"
+	if md := Draft(rep, f); !strings.Contains(md, "`````\na\n```\n# Titre injecte\n````\nb\n`````") {
+		t.Errorf("cloture trop courte:\n%s", md)
+	}
+}

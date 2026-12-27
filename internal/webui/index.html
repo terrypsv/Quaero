@@ -248,6 +248,9 @@
   .consigne { margin: 0; font-size: 13px; color: var(--gris); }
   .encours { display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .encours .attente { padding-bottom: 12px; font-variant-numeric: tabular-nums; }
+  /* Un chemin de dossier n'a pas d'espace ou couper: sans cela, il elargit la
+     page sur un ecran etroit. */
+  .bandeau code, .base, #rapports-dossier { overflow-wrap: anywhere; }
   .moteurs { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 12px; font-size: 13px; }
   .moteur { display: inline-flex; align-items: baseline; gap: 6px; padding: 2px 8px; border: 1.5px solid var(--encre); background: var(--blanc); cursor: default; }
   .moteur small { font-size: 12px; color: var(--gris); font-variant-numeric: tabular-nums; }
@@ -1647,7 +1650,12 @@ function engines(rep) {
     if (!seen[name]) order.push(name);
     seen[name] = { cls: cls, text: text, hint: hint };
   };
-  (ctx.scanners || []).forEach(function (n) { set(n, "", seconds(durations[n]), ""); });
+  // La version se lit d'un coup d'oeil: un moteur ancien rate des constats.
+  var notes = ctx.moteurs || {}, version = function (n) { return (notes[n] || {}).version || ""; };
+  (ctx.scanners || []).forEach(function (n) {
+    var files = (notes[n] || {}).fichiers || 0;
+    set(n, "", seconds(durations[n]) + (files ? ", " + fmt(files) + (files > 1 ? " fichiers" : " fichier") : ""), "");
+  });
   (rep.findings || []).forEach(function (f) {
     var m = /^QRO-SCAN-(ABSENT|ERREUR|VIDE|PARTIEL)-(.+)$/.exec(f.id || "");
     if (!m) return;
@@ -1664,9 +1672,21 @@ function engines(rep) {
     if (!e.cls || e.cls === "partiel") ok++;
     if (e.cls === "panne") failed++;
     h += '<span class="moteur' + (e.cls ? " " + e.cls : "") + '"' + (e.hint ? ' title="' + esc(e.hint) + '"' : "")
-       + ">" + esc(n) + "<small>" + esc(e.text) + "</small></span>";
+       + ">" + esc(n) + "<small>" + esc((version(n) ? version(n) + ", " : "") + e.text) + "</small></span>";
   });
   return { html: order.length ? h + "</div>" : "", ok: ok, failed: failed, partial: partial };
+}
+
+// exclusions dit ce que l'auteur du depot demandait aux moteurs de taire, et si
+// l'analyse en a tenu compte.
+function exclusions(ctx) {
+  var parts = [], n = ctx.annotations_exclusion || 0, off = !!ctx.non_fiable, s = n > 1 ? "s" : "";
+  if (n) parts.push((ctx.annotations_exclusion_partiel ? "au moins " : "") + fmt(n) + " annotation" + s + " dans le code " + (off ? "ignorée" : "respectée") + s);
+  [["exclusions_ignorees", "ignoré"], ["exclusions_respectees", "respecté"]].forEach(function (k) {
+    var files = ctx[k[0]] || [], p = files.length > 1 ? "s" : "";
+    if (files.length) parts.push("fichier" + p + " " + files.join(", ") + " " + k[1] + p);
+  });
+  return parts.length ? '<p class="base">Exclusions demandées par le dépôt, ' + esc(parts.join(", ")) + ".</p>" : "";
 }
 
 function evidenceOf(f, kind) {
@@ -2079,7 +2099,7 @@ function auditResult(job) {
   // Moteurs et filtres forment un bloc a part, une ligne chacun, separe du
   // titre et de la liste.
   h += '<div class="outils">' + (eng.html ? '<div class="filtres"><span>moteurs</span>' + eng.html + "</div>" : "")
-     + (eng.ok ? diffRow(job) : "") + (eng.ok && n ? auditFilters(items) : "") + "</div>";
+     + exclusions(ctx) + (eng.ok ? diffRow(job) : "") + (eng.ok && n ? auditFilters(items) : "") + "</div>";
   if (!eng.ok) {
     return h + '<p class="erreur"><b>rien vérifié</b>' + (eng.failed
       ? "Aucun moteur n'a fini son travail. Survole un moteur en échec pour la raison."

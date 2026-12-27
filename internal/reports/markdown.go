@@ -81,6 +81,9 @@ func Markdown(rep *finding.Report, decisions map[string]triage.Decision, diff *D
 	if eng := enginesLine(rep); eng != "" {
 		b.WriteString(eng + "\n\n")
 	}
+	if ex := exclusionsLine(rep); ex != "" {
+		b.WriteString(ex + "\n\n")
+	}
 	fresh := map[string]bool{}
 	if diff != nil && diff.Previous != "" {
 		for _, id := range diff.New {
@@ -581,10 +584,45 @@ func summary(list []finding.Finding) string {
 		fmt.Sprintf(". %d dans le code, %d %s.", code, n-code, map[bool]string{true: "dépendance", false: "dépendances"}[n-code == 1])
 }
 
+// exclusionsLine dit ce que l'auteur du depot demandait aux moteurs de taire, et
+// si l'analyse en a tenu compte.
+func exclusionsLine(rep *finding.Report) string {
+	ctx := rep.Run.Context
+	ignored, _ := ctx["non_fiable"].(bool)
+	var parts []string
+	if n, _ := ctx["annotations_exclusion"].(float64); n > 0 {
+		word := frPlural(int(n), "annotation dans le code respectée", "annotations dans le code respectées")
+		if ignored {
+			word = frPlural(int(n), "annotation dans le code ignorée", "annotations dans le code ignorées")
+		}
+		if ctx["annotations_exclusion_partiel"] != nil {
+			word = "au moins " + word
+		}
+		parts = append(parts, word)
+	}
+	for key, word := range map[string]string{"exclusions_ignorees": "ignorés", "exclusions_respectees": "respectés"} {
+		files, _ := ctx[key].([]any)
+		var names []string
+		for _, f := range files {
+			if s, _ := f.(string); s != "" {
+				names = append(names, code(s))
+			}
+		}
+		if len(names) > 0 {
+			parts = append(parts, "fichiers "+strings.Join(names, ", ")+" "+word)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Exclusions demandées par le dépôt, " + strings.Join(parts, ", ") + "."
+}
+
 // enginesLine dit ce que chaque moteur a fait.
 func enginesLine(rep *finding.Report) string {
 	durations, _ := rep.Run.Context["durees_s"].(map[string]any)
 	ran, _ := rep.Run.Context["scanners"].([]any)
+	notes, _ := rep.Run.Context["moteurs"].(map[string]any)
 	state := map[string]string{}
 	for _, f := range rep.Findings {
 		for prefix, word := range map[string]string{
@@ -608,8 +646,15 @@ func enginesLine(rep *finding.Report) string {
 		}
 		seen[name] = true
 		part := line(name)
+		note, _ := notes[name].(map[string]any)
+		if v, _ := note["version"].(string); v != "" {
+			part += " " + line(v)
+		}
 		if d, ok := durations[name].(float64); ok {
 			part += " " + seconds(d)
+		}
+		if n, _ := note["fichiers"].(float64); n > 0 {
+			part += " sur " + frPlural(int(n), "fichier", "fichiers")
 		}
 		if st := state[name]; st != "" {
 			part += " (" + st + ")"

@@ -130,6 +130,7 @@ func RunWith(ctx context.Context, dir, version string, opt Options, scanners ...
 	)
 
 	results := make([]outcome, len(scanners))
+	notes := make([]EngineNote, len(scanners))
 	var wg sync.WaitGroup
 	for i, s := range scanners {
 		if !s.Available() {
@@ -139,12 +140,14 @@ func RunWith(ctx context.Context, dir, version string, opt Options, scanners ...
 		wg.Add(1)
 		go func(i int, s Scanner) {
 			defer wg.Done()
-			results[i] = runOne(ctx, s, abs, timeout)
+			results[i] = runOne(withNote(ctx, &notes[i]), s, abs, timeout)
 		}(i, s)
 	}
+	annotations, more := countAnnotations(ctx, abs)
 	wg.Wait()
 
 	ran := []string{}
+	engines := map[string]EngineNote{}
 	durations := map[string]float64{}
 	var found []finding.Finding
 	var facts *goFacts
@@ -155,6 +158,7 @@ func RunWith(ctx context.Context, dir, version string, opt Options, scanners ...
 			continue
 		}
 		ran = append(ran, s.Name())
+		engines[s.Name()] = notes[i]
 		durations[s.Name()] = math.Round(r.elapsed.Seconds()*100) / 100
 		if r.err != nil {
 			rep.Add(scanError(s.Name(), r.err))
@@ -194,6 +198,14 @@ func RunWith(ctx context.Context, dir, version string, opt Options, scanners ...
 		rep.Add(f)
 	}
 	rep.Run.Context["scanners"] = ran
+	// La version de chaque moteur, et ce qu'il a lu.
+	rep.Run.Context["moteurs"] = engines
+	// Les annotations par lesquelles l'auteur fait taire un moteur: ignorees
+	// dans un depot tiers, respectees dans un dossier de confiance.
+	rep.Run.Context["annotations_exclusion"] = annotations
+	if more {
+		rep.Run.Context["annotations_exclusion_partiel"] = true
+	}
 	// Une fusion silencieuse serait un mensonge par omission: le rapport dit
 	// combien de constats en double ont ete regroupes.
 	rep.Run.Context["doublons_fusionnes"] = len(found) - len(kept)

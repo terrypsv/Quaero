@@ -433,7 +433,11 @@ et `osv-scanner.toml` sont retirés du clone, et le rapport les nomme.
 Ce n'est pas une isolation complète, le bac à sable d'exécution reste à faire:
 pour du code vraiment douteux, cloner et scanner dans une machine jetable. Un
 scan local tourne sans ce durcissement. `-untrusted` l'applique à un dossier
-local, sans rien y modifier: ses fichiers d'exclusion restent alors respectés.
+local, sans rien y modifier: ses fichiers d'exclusion restent alors respectés,
+et le rapport les nomme.
+
+Dans tous les cas, le rapport compte les annotations trouvées dans le code, et
+dit si l'analyse les a suivies.
 
 Quaero n'invente pas de moteur: il orchestre des analyseurs statiques établis,
 **multi-langages**, et normalise leurs sorties dans le schéma de constat
@@ -498,6 +502,13 @@ aucun manifeste à vérifier, ne ressort jamais comme un dépôt sain. Le résum
 affiche la durée de chaque moteur. Les fichiers que semgrep ou gosec n'ont pas
 su lire (trop grands, syntaxe inconnue, code qui ne compile pas) sont comptés et
 nommés: une faille peut s'y trouver sans apparaître.
+
+La version de chaque moteur et le nombre de fichiers lus figurent aussi au
+rapport. Un moteur ancien rate des constats sans le dire: un gosec compilé avant
+la dernière version de Go, par exemple, lit mal le code qu'elle produit.
+
+Quand govulncheck trouve un appel à du code fautif, le lieu indiqué est la ligne
+du dépôt qui l'appelle, pas celle de la dépendance.
 
 La gravité d'une vulnérabilité publiée suit sa note CVSS (critique à partir de
 9, élevée à partir de 7, moyenne à partir de 4). Quand govulncheck établit que
