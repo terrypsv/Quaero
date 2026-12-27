@@ -51,10 +51,6 @@ type Gone struct {
 	Refs       []string         `json:"references,omitempty"`
 }
 
-// findingsFormat est la forme des constats des rapports d'aujourd'hui (voir
-// codescan.FindingsFormat). Un rapport sans ce numero est d'avant.
-const findingsFormat = 2
-
 // DiffWith compare cur a l'analyse enregistree juste avant, du meme depot.
 // Sans analyse precedente, le Diff rendu ne nomme aucun rapport.
 func (s *Store) DiffWith(cur *finding.Report) *Diff {
@@ -321,7 +317,8 @@ func anyIn(items []string, in map[string]bool) bool {
 	return false
 }
 
-// format rend la forme des constats d'un rapport, 0 pour un rapport d'avant.
+// format rend la forme des constats d'un rapport (voir codescan.FindingsFormat),
+// 0 pour un rapport d'avant ce numero.
 func format(rep *finding.Report) int {
 	switch v := rep.Run.Context["format_constats"].(type) {
 	case int:

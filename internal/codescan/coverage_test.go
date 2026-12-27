@@ -52,7 +52,7 @@ func TestSemgrepRienLu(t *testing.T) {
 }
 
 func TestGosecDitCeQuIlNAPasCompile(t *testing.T) {
-	fs, err := parseGosec([]byte(`{"Golang errors":{"/r/b.go":[{"line":1,"column":1,"error":"expected 'package'"}],"/r/a.go":[{"line":3,"column":2,"error":"undefined: x"}]},"Issues":[]}`))
+	fs, err := parseGosec([]byte(`{"Golang errors":{"":[{"line":0,"column":0,"error":"# paquet"}],"/r/b.go":[{"line":1,"column":1,"error":"expected 'package'"}],"/r/a.go":[{"line":3,"column":2,"error":"undefined: x"}]},"Issues":[]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +70,13 @@ func TestAnnotationsIgnoreesSurUnDepotTiers(t *testing.T) {
 	}
 	if !slices.Contains(semgrepArgs(hostile, "p", "d"), "--disable-nosem") || !slices.Contains(gosecArgs(hostile), "-nosec") {
 		t.Error("annotations respectees sur un depot tiers")
+	}
+}
+
+// Avec -quiet, gosec ne dit rien d'un code qu'il n'a pas pu lire.
+func TestGosecSansSilence(t *testing.T) {
+	if slices.Contains(gosecArgs(context.Background()), "-quiet") {
+		t.Error("gosec lance avec -quiet: ses erreurs de lecture seraient perdues")
 	}
 }
 

@@ -220,8 +220,7 @@ func unusedIDs(found []finding.Finding, unused map[string]map[string]bool) map[s
 		return nil
 	}
 	parent := map[string]string{}
-	var root func(string) string
-	root = func(id string) string {
+	root := func(id string) string {
 		for parent[id] != id {
 			parent[id] = parent[parent[id]]
 			id = parent[id]

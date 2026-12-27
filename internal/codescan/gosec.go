@@ -67,7 +67,6 @@ func (g Gosec) Scan(ctx context.Context, dir string) ([]finding.Finding, error) 
 	var out []finding.Finding
 	ok := 0
 	for i, m := range mods {
-		// -fmt=json sur stdout, -quiet pour ne pas melanger du texte au JSON.
 		args := append(append([]string{}, g.pre...), gosecArgs(ctx)...)
 		res, err := runTool(ctx, bin, moduleDir(dir, m), args...)
 		if err != nil {
@@ -102,8 +101,12 @@ func (g Gosec) Scan(ctx context.Context, dir string) ([]finding.Finding, error) 
 
 // gosecArgs rend les arguments de gosec. Sur un depot tiers, -nosec lui fait
 // ignorer les annotations #nosec de l'auteur.
+//
+// Pas de -quiet: avec lui, gosec se tait et sort en succes sur du code qu'il
+// n'a pas pu lire, et le depot passerait pour sain. Son journal part sur la
+// sortie d'erreur, le JSON reste seul sur l'autre.
 func gosecArgs(ctx context.Context) []string {
-	args := []string{"-fmt=json", "-quiet"}
+	args := []string{"-fmt=json"}
 	if untrusted(ctx) {
 		args = append(args, "-nosec")
 	}
@@ -173,7 +176,13 @@ func parseGosecAt(raw []byte, root string) ([]finding.Finding, error) {
 	if len(rep.Errors) > 0 {
 		files := make([]string, 0, len(rep.Errors))
 		for f := range rep.Errors {
-			files = append(files, relTo(root, f))
+			// Une entree sans fichier resume le paquet, ses fichiers suivent.
+			if f != "" {
+				files = append(files, relTo(root, f))
+			}
+		}
+		if len(files) == 0 {
+			files = []string{"un paquet qui ne compile pas"}
 		}
 		out = append(out, unreadFiles("gosec", files))
 	}

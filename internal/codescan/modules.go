@@ -6,7 +6,6 @@ package codescan
 import (
 	"context"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"sort"
@@ -106,12 +105,6 @@ func offProductModule(rel string) bool {
 // -mod=mod du mode non fiable, et ferait echouer un module qu'il ne liste pas.
 func goWorkOff(ctx context.Context) context.Context {
 	return withExtraEnv(ctx, "GOWORK=off")
-}
-
-// regular dit si p est un fichier ordinaire, sans suivre de lien.
-func regular(p string) bool {
-	info, err := os.Lstat(p)
-	return err == nil && info.Mode().IsRegular()
 }
 
 // moduleDir rend le chemin absolu du module rel dans dir.

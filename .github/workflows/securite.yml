@@ -1,0 +1,91 @@
+# Copyright (c) 2026 Terry PASSAVE. Tous droits réservés.
+#
+# Quaero juge le code des autres: le sien passe les mêmes outils, et un seul
+# signalement fait échouer ce contrôle.
+#
+# Une exception se justifie dans le code, à la ligne concernée, avec la règle et
+# la raison. gosec refuse une annotation à laquelle il manque l'une ou l'autre.
+#
+#   // #nosec G304 -- raison
+#   //lint:ignore SA1019 raison
+#
+# Chaque outil passe pour les trois systèmes publiés. Un fichier réservé à
+# Windows ou à macOS n'existe pas pour une analyse lancée sous Linux seulement.
+name: securite
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Une faille se publie sans que le code change: main est relu chaque lundi.
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+# Versions exactes. Go vérifie chacune par la base publique de sommes de
+# contrôle avant de la compiler.
+env:
+  GOVULNCHECK: golang.org/x/vuln/cmd/govulncheck@v1.11.0
+  STATICCHECK: honnef.co/go/tools/cmd/staticcheck@v0.8.2
+  GOSEC: github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+  SYSTEMES: linux windows darwin
+
+jobs:
+  analyse:
+    name: analyse
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Mêmes empreintes que tests.yml. Le jeton du dépôt n'est pas laissé sur
+      # le disque: aucun de ces outils n'en a besoin.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: outils
+        run: go install "$GOVULNCHECK" && go install "$STATICCHECK" && go install "$GOSEC"
+
+      # Vulnérabilités publiées, dans Go et dans les dépendances. Seul un code
+      # réellement appelé fait échouer.
+      - name: govulncheck
+        run: |
+          echec=0
+          for s in $SYSTEMES; do
+            echo "== $s"
+            GOOS=$s govulncheck ./... || echec=1
+          done
+          exit $echec
+
+      - name: staticcheck
+        if: ${{ !cancelled() }}
+        run: |
+          echec=0
+          for s in $SYSTEMES; do
+            echo "== $s"
+            GOOS=$s staticcheck ./... || echec=1
+          done
+          exit $echec
+
+      # Sans -quiet: avec lui, gosec sort en succès sur du code qu'il n'a pas pu
+      # lire, et le contrôle serait vert sans avoir rien analysé.
+      - name: gosec
+        if: ${{ !cancelled() }}
+        run: |
+          echec=0
+          for s in $SYSTEMES; do
+            echo "== $s"
+            GOOS=$s gosec -nosec-require-rules -nosec-require-justification ./... || echec=1
+          done
+          exit $echec
