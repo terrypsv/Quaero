@@ -74,6 +74,12 @@ func isWildcard(host string) bool {
 	return host == "" || host == "0.0.0.0" || host == "::"
 }
 
+// LocalName est le nom sous lequel l'interface s'ouvre. Il mene toujours a cette
+// machine, sans configuration: aucun serveur de noms exterieur ne repond pour
+// .localhost. L'adresse dit quel outil est ouvert, et le cookie de session, lie a
+// ce nom, ne part plus vers les autres serveurs de 127.0.0.1.
+const LocalName = "quaero.localhost"
+
 // URL rend l'adresse de l'interface, sans jeton. Une ecoute sur toutes les
 // interfaces s'ouvre depuis cette machine par 127.0.0.1.
 func URL(addr string) string {
@@ -121,6 +127,7 @@ func allowedHosts(addr string) map[string]bool {
 		add("127.0.0.1")
 		add("localhost")
 		add("::1")
+		add(LocalName)
 	}
 	return set
 }

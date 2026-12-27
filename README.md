@@ -97,8 +97,8 @@ quaero -audit "scanner de ports en go"                    note 30 dépôts
 quaero -audit "scanner de ports en go" -audit-limit 10 -audit-json sante.json
 ```
 
-**Autres options.** `-addr` change l'adresse d'écoute (127.0.0.1:7777 par
-défaut), `-no-browser` n'ouvre pas le navigateur, `-forget-token` oublie le
+**Autres options.** L'interface s'ouvre sur `http://quaero.localhost:7777`.
+`-addr` change l'adresse d'écoute (127.0.0.1:7777 par défaut), `-no-browser` n'ouvre pas le navigateur, `-forget-token` oublie le
 jeton enregistré, `-version` affiche la version. `quaero -h` donne la liste
 complète.
 

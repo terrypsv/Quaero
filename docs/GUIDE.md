@@ -163,11 +163,18 @@ revenir à une page ou retirer un critère ne coûte donc aucune requête, le
 classement se faisant dans Quaero et non chez GitHub.
 
 L'interface s'ouvre seule dans le navigateur par défaut, sur
-`http://127.0.0.1:7777`, session ouverte. `-no-browser` laisse le navigateur
+`http://quaero.localhost:7777`, session ouverte. Ce nom mène toujours à ta
+machine, sans rien configurer, et distingue Quaero d'un autre outil local dans
+la barre d'adresse. `-no-browser` laisse le navigateur
 fermé et affiche le lien de session dans le terminal. L'écoute est sur la boucle locale par défaut,
 parce que le processus porte un jeton: un outil exposé sur toutes les
 interfaces par défaut est un outil qui laisse fuir ce jeton la première fois
 qu'il tourne sur un réseau qui n'est pas le sien.
+
+Sous Windows, Hyper-V et le NAT du système réservent des plages de ports tirées
+au sort, et 7777 tombe parfois dedans. Quaero le dit et prend alors 17777, 27777
+ou 37777, sinon un port libre. Une adresse choisie avec `-addr` n'est jamais
+remplacée, et un port occupé non plus: c'est souvent un Quaero déjà lancé.
 
 ### L'interface
 
@@ -200,9 +207,14 @@ seulement pour en changer.
 Écouter sur 127.0.0.1 ne suffit pas. Une page web malveillante ouverte dans le
 navigateur peut atteindre ce port par DNS rebinding, en faisant pointer un
 domaine qu'elle contrôle vers 127.0.0.1. L'en-tête `Host` doit donc désigner
-cette machine (`127.0.0.1`, `localhost`, `[::1]`, au bon port), sinon la
+cette machine (`quaero.localhost`, `127.0.0.1`, `localhost`, `[::1]`, au bon
+port), sinon la
 requête est refusée avant tout traitement. Ce contrôle ne demande rien à
 l'utilisateur.
+
+Un navigateur essaie `quaero.localhost` en IPv6 d'abord. Quaero écoute donc
+aussi sur `[::1]`, au même port. Si un autre programme y est déjà, le lien
+d'ouverture garde `127.0.0.1`: le jeton n'arrive jamais ailleurs que chez Quaero.
 
 Les réponses portent une politique de contenu stricte (aucune ressource
 extérieure, pas d'intégration dans un cadre) et `Referrer-Policy: no-referrer`.
@@ -216,7 +228,8 @@ la barre d'adresse, puis vit à deux endroits. Un cookie `HttpOnly`
 `SameSite=Strict` ouvre la page et ses polices. L'API exige le jeton dans
 l'en-tête `X-Quaero-Session`, que la page garde dans le stockage de son
 origine. Un cookie ne distingue pas les ports, le navigateur l'envoie aussi à
-tout autre serveur de 127.0.0.1, qui pourrait le rejouer. Le stockage de la
+tout autre serveur du même nom, qui pourrait le rejouer. Le nom propre à Quaero
+le réduit déjà à ses propres ports. Le stockage de la
 page, lui, est propre à son port, et une page d'un autre site ne peut pas
 poser cet en-tête. Chercher, lire un rapport ou lancer une analyse demande
 donc le jeton lui-même. Sans session, rien n'est servi, pas même les polices.
