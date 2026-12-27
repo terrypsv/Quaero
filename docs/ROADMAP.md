@@ -166,6 +166,7 @@ de ce qui tient.
       trois systèmes publiés, chaque exception justifiée dans le code
 - [x] Version des moteurs, fichiers lus et exclusions demandées par le dépôt,
       dans la page, l'export et la console
+- [x] Interface sous `quaero.localhost`, autre port quand Windows réserve le sien
 - [ ] Décisions de tri aussi sur les dépendances vulnérables
 - [ ] Bac à sable d'exécution pour analyser un dépôt tiers non fiable
 - [ ] En dernier recours seulement, tri assisté par un modèle de langage

@@ -28,7 +28,7 @@ import (
 var version = "dev"
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:7777", "adresse d'ecoute")
+	addr := flag.String("addr", defaultAddr, "adresse d'ecoute")
 	noBrowser := flag.Bool("no-browser", false, "ne pas ouvrir l'interface dans le navigateur au lancement")
 	showVersion := flag.Bool("version", false, "afficher la version et quitter")
 	saveToken := flag.String("save-token", "", "enregistrer un jeton GitHub dans le coffre du systeme et quitter, - pour le lire sur l'entree standard")
@@ -100,6 +100,20 @@ func main() {
 		fmt.Fprintln(os.Stderr, "sans jeton GitHub: recherche limitee a 10 requetes par minute, audit inchange.")
 		fmt.Fprintln(os.Stderr, "Pour 30 par minute, un jeton sans aucune permission suffit: quaero -save-token -")
 	}
+	// L'ecoute s'ouvre d'abord: l'adresse reelle peut changer si Windows reserve
+	// le port, et tout le reste en depend. Un port deja pris se dit avant
+	// d'ouvrir le navigateur.
+	explicit := false
+	flag.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "addr" })
+	open, err := openListening(net.Listen, *addr, explicit)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "erreur: %s\n", listenError(*addr, err))
+		os.Exit(2)
+	}
+	if open.moved {
+		fmt.Fprintf(os.Stderr, "Windows reserve le port de %s en ce moment, souvent pour Hyper-V. Quaero ecoute sur %s.\n", *addr, open.addr)
+	}
+	*addr = open.addr
 	// Le jeton de session est garde entre deux lancements: un onglet ouvert
 	// avant une relance le connait et reprend, sans nouvel onglet.
 	session, reused, err := sessionToken(*addr)
@@ -133,16 +147,10 @@ func main() {
 	// The default address is loopback on purpose: the process carries a GitHub
 	// token, and a tool bound to every interface by default is a tool that
 	// leaks that token the first time it runs on an untrusted network.
-	// L'ecoute est ouverte avant le navigateur: la page doit repondre des que
-	// l'onglet s'affiche, et un port deja pris doit se dire avant.
-	listener, err := net.Listen("tcp", *addr)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "erreur: ecoute sur %s impossible: %v\n", *addr, err)
-		fmt.Fprintln(os.Stderr, "Quaero tourne peut-etre deja. Ouvrir l'adresse dans le navigateur, ou choisir un autre port avec -addr.")
-		os.Exit(2)
+	served := make(chan error, len(open.listeners))
+	for _, l := range open.listeners {
+		go func() { served <- httpServer.Serve(l) }()
 	}
-	served := make(chan error, 1)
-	go func() { served <- httpServer.Serve(listener) }()
 
 	// Ctrl+C arrete d'abord l'analyse en cours, le temps qu'elle efface son
 	// clone: quitter sans cela laisserait du code tiers dans le temporaire.
@@ -164,8 +172,8 @@ func main() {
 	// devient un cookie, puis disparait de la barre d'adresse. Un onglet ouvert
 	// avant la relance se manifeste dans les secondes qui suivent: il reprend,
 	// et aucun autre ne s'ouvre.
-	url := webui.SessionURL(*addr, session)
-	fmt.Printf("quaero %s - %s\n", version, webui.URL(*addr))
+	url := webui.SessionURL(open.shown, session)
+	fmt.Printf("quaero %s - %s\n", version, webui.URL(open.shown))
 	if webui.ListensEverywhere(*addr) {
 		fmt.Fprintln(os.Stderr, "attention: ecoute sur toutes les interfaces. Le controle de l'hote ne s'applique plus, seul le jeton de session protege l'interface.")
 	}
