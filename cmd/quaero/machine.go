@@ -53,6 +53,7 @@ func machineID(path string) string {
 		return ""
 	}
 	read := func() string {
+		// #nosec G304 -- chemin fixe sous ~/.quaero (machineFile), jamais une entree.
 		b, err := os.ReadFile(path)
 		if id := strings.TrimSpace(string(b)); err == nil && machineRe.MatchString(id) {
 			return id
@@ -70,6 +71,7 @@ func machineID(path string) string {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return ""
 	}
+	// #nosec G304 -- meme chemin fixe, cree en 0600 et jamais ecrase (O_EXCL).
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
 		return read()

@@ -240,11 +240,11 @@ func TestEnregistrementChoisiAvant(t *testing.T) {
 // Le bouton ouvre le dossier des rapports, et lui seul: aucun chemin ne vient
 // de la requete. Sans ouvreur, ou en GET, rien ne s'ouvre.
 func TestOuvrirLeDossier(t *testing.T) {
-	s, h, _ := reportServer(t)
+	s, _, _ := reportServer(t)
 	s.Reports.Dir = filepath.Join(s.Reports.Dir, "pas-encore-cree")
 	var opened []string
 	s.OpenDir = func(dir string) error { opened = append(opened, dir); return nil }
-	h = withSession(s.Handler())
+	h := withSession(s.Handler())
 
 	var list struct {
 		Open bool `json:"open"`

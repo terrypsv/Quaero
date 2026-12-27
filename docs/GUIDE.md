@@ -818,6 +818,8 @@ comparaison.
 internal/intent/    lecture de la phrase vers des facettes
 internal/github/    appel de l'API de recherche, sans jugement
 internal/rank/      pertinence et santé, deux jugements distincts
+internal/search/    recherche complète, commune à l'interface et à -audit
+internal/vault/     coffre du système, pour le jeton GitHub
 internal/audit/     santé des dépôts d'une requête, vers le schéma de constat
 internal/codescan/  audit de code (govulncheck, gosec, semgrep, osv-scanner)
 internal/advisory/  brouillon de signalement privé à partir d'un constat
@@ -836,4 +838,23 @@ cmd/quaero/         point d'entrée
 ```bash
 go vet ./...
 go test ./... -count=1
+```
+
+La CI lance ces tests sur Linux, macOS et Windows. Un second contrôle,
+`.github/workflows/securite.yml`, passe govulncheck, staticcheck et gosec, et un
+seul signalement le fait échouer. Il analyse le code pour chacun des trois
+systèmes, et relit `main` chaque lundi. Les versions des outils y sont fixées.
+Pour les lancer sur sa machine:
+
+```text
+govulncheck ./...
+staticcheck ./...
+gosec -nosec-require-rules -nosec-require-justification ./...
+```
+
+Une exception s'écrit à la ligne concernée, avec la règle et la raison:
+
+```go
+// #nosec G304 -- chemin fixe, jamais une entrée
+//lint:ignore SA1019 raison
 ```
