@@ -243,6 +243,9 @@ func TestParseTarget(t *testing.T) {
 	for in, want := range map[string]error{
 		`\\serveur\partage\projet`:                            errNetPath,
 		"//serveur/partage":                                   errNetPath,
+		`\/serveur/partage`:                                   errNetPath,
+		`/\serveur\partage`:                                   errNetPath,
+		`\??\UNC\serveur\partage`:                             errNetPath,
 		"pas une cible":                                       errNoTarget,
 		filepath.Join(dir, "absent"):                          errNoDir,
 		filepath.VolumeName(dir) + string(filepath.Separator): errRootDir,

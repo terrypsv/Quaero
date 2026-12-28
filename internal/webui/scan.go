@@ -112,13 +112,16 @@ func targetErrorCode(err error) string {
 // lien vers la racine ne passe pas pour un dossier de projet.
 func ParseTarget(raw string) (ScanTarget, error) {
 	raw = strings.TrimSpace(raw)
-	if strings.HasPrefix(raw, `\\`) || strings.HasPrefix(raw, "//") {
+	if networkPath(raw) {
 		return ScanTarget{}, errNetPath
 	}
 	if filepath.IsAbs(raw) {
 		dir, err := filepath.EvalSymlinks(filepath.Clean(raw))
 		if err != nil {
 			return ScanTarget{}, errNoDir
+		}
+		if networkPath(dir) {
+			return ScanTarget{}, errNetPath
 		}
 		if filepath.Dir(dir) == dir {
 			return ScanTarget{}, errRootDir
@@ -138,6 +141,14 @@ func ParseTarget(raw string) (ScanTarget, error) {
 		return ScanTarget{Repo: ref}, nil
 	}
 	return ScanTarget{}, errNoTarget
+}
+
+// networkPath dit qu'un chemin designe, ou peut designer, une autre machine.
+// Windows prend / et \ l'un pour l'autre: \/serveur et /\serveur y valent
+// \\serveur. La forme \??\ mene aussi a un partage.
+func networkPath(p string) bool {
+	p = strings.ReplaceAll(p, `\`, "/")
+	return strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/??/")
 }
 
 // ScanFunc analyse la cible t, en annoncant chaque etape par stage. Elle

@@ -1,5 +1,29 @@
 # Journal des versions
 
+## Non publié
+
+### Sécurité
+
+- **Chemins réseau.** L'audit d'un dossier refusait `\\serveur` et `//serveur`,
+  mais pas `\/serveur` ni `/\serveur`, que Windows lit pareil. Une telle saisie
+  aurait envoyé l'identité du compte à ce serveur.
+- **Rapport Markdown.** Une barre oblique inverse ou un backtick seul, dans un
+  champ venu du dépôt analysé, annulait la neutralisation des balises et des
+  liens.
+
+### Corrigé
+
+- Aucune commande de mise à jour n'est proposée sans version cible, ni pour un
+  nom en `@` que PowerShell retirerait.
+- Une version Python illisible passe avant toutes les autres, au lieu de donner
+  un ordre qui se contredit.
+
+### Tests
+
+- Les quatre moteurs réels passent chaque semaine sur un dépôt aux failles
+  connues, et leurs sorties, par version, sont relues par les tests ordinaires.
+- Seize cibles de fuzzing couvrent ce qui vient de l'extérieur.
+- Les six plateformes publiées sont testées, ARM compris.
 ## 0.5.0 - 2026-12-28
 
 Cette version trouve les outils de référence au lieu de leurs homonymes, trie et

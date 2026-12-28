@@ -57,8 +57,8 @@ func Parse(s string) (Ref, bool) {
 		if m := re.FindStringSubmatch(s); m != nil {
 			name := m[2]
 			// "." et ".." ne sont pas des depots, et un nom tout en points
-			// n'ouvre pas de chemin.
-			if strings.Trim(name, ".") == "" {
+			// n'ouvre pas de chemin. GitHub reserve la fin .git, que git ajoute.
+			if strings.Trim(name, ".") == "" || strings.HasSuffix(strings.ToLower(name), ".git") {
 				return Ref{}, false
 			}
 			return Ref{Owner: m[1], Name: name}, true

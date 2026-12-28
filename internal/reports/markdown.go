@@ -6,6 +6,7 @@ package reports
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -750,13 +751,35 @@ func line(s string) string {
 
 // text prepare un champ du rapport pour un paragraphe: sur une ligne, sans
 // balise ni lien que lirait un afficheur Markdown, sans titre ni liste en tete.
+// Un bout de code bien ferme le reste; un backtick seul est neutralise, sinon
+// il s'associerait a celui d'un champ voisin et en ferait sortir le contenu.
 func text(s string) string {
-	s = strings.NewReplacer("<", `\<`, "[", `\[`).Replace(line(s))
-	if s != "" && strings.ContainsRune("#>-+*|=`", rune(s[0])) {
-		s = `\` + s
+	s = line(s)
+	var b strings.Builder
+	for {
+		before, rest, opened := strings.Cut(s, "`")
+		inside, after, closed := strings.Cut(rest, "`")
+		if !opened || !closed || inside == "" {
+			break
+		}
+		b.WriteString(inert.Replace(before) + "`" + inside + "`")
+		s = after
 	}
-	return s
+	b.WriteString(inert.Replace(s))
+	out := b.String()
+	if out != "" && strings.ContainsRune("#>-+*|=~_", rune(out[0])) {
+		return `\` + out
+	}
+	return numbered.ReplaceAllString(out, `$1\$2`)
 }
+
+var (
+	// La barre oblique inverse d'abord: laissee telle quelle, elle annulerait
+	// l'echappement du caractere qui la suit.
+	inert = strings.NewReplacer(`\`, `\\`, "<", `\<`, "[", `\[`, "`", "\\`")
+	// Un nombre en tete ouvrirait une liste numerotee.
+	numbered = regexp.MustCompile(`^(\d+)([.)](?: |$))`)
+)
 
 // code met un champ dans un bout de code en ligne, qu'il ne peut pas fermer.
 func code(s string) string {
