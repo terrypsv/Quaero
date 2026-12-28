@@ -218,6 +218,9 @@ d'ouverture garde `127.0.0.1`: le jeton n'arrive jamais ailleurs que chez Quaero
 
 Les réponses portent une politique de contenu stricte (aucune ressource
 extérieure, pas d'intégration dans un cadre) et `Referrer-Policy: no-referrer`.
+Seuls les scripts et les styles de Quaero s'exécutent, reconnus à leur empreinte.
+Un texte de dépôt qui échapperait à l'échappement resterait inerte. Le reste est
+dans le [modèle de menace](modele-de-menace.md).
 
 Chaque requête doit aussi porter le jeton de session, tiré au hasard au premier
 lancement puis gardé dans `~/.quaero/session`, lisible par toi seul. Sous

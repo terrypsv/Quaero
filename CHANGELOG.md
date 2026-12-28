@@ -10,9 +10,15 @@
 - **Rapport Markdown.** Une barre oblique inverse ou un backtick seul, dans un
   champ venu du dépôt analysé, annulait la neutralisation des balises et des
   liens.
+- **Interface.** La page n'exécute plus que ses propres scripts, reconnus à leur
+  empreinte. Un texte de dépôt mal neutralisé resterait inerte.
+- **Modèle de menace.** `docs/modele-de-menace.md` dit ce que Quaero protège, par
+  quel moyen vérifié, et ce qu'il ne couvre pas.
 
 ### Corrigé
 
+- Un rapport importé qui ne nomme pas ses moteurs montre ses constats, au lieu
+  d'en annoncer le nombre sans les afficher.
 - Aucune commande de mise à jour n'est proposée sans version cible, ni pour un
   nom en `@` que PowerShell retirerait.
 - Une version Python illisible passe avant toutes les autres, au lieu de donner

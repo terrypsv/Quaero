@@ -2099,8 +2099,11 @@ function auditResult(job) {
   // Moteurs et filtres forment un bloc a part, une ligne chacun, separe du
   // titre et de la liste.
   h += '<div class="outils">' + (eng.html ? '<div class="filtres"><span>moteurs</span>' + eng.html + "</div>" : "")
-     + exclusions(ctx) + (eng.ok ? diffRow(job) : "") + (eng.ok && n ? auditFilters(items) : "") + "</div>";
-  if (!eng.ok) {
+     + exclusions(ctx) + (eng.ok ? diffRow(job) : "") + (n ? auditFilters(items) : "") + "</div>";
+  // Un rapport venu d'un autre outil peut ne pas nommer ses moteurs: ses
+  // constats se montrent quand meme.
+  if (!eng.ok && n) h += '<p class="base">Ce rapport ne dit pas quel moteur a fini son travail.</p>';
+  if (!eng.ok && !n) {
     return h + '<p class="erreur"><b>rien vérifié</b>' + (eng.failed
       ? "Aucun moteur n'a fini son travail. Survole un moteur en échec pour la raison."
       : "Aucun moteur installé. Installe semgrep et osv-scanner, puis relance.") + "</p>";

@@ -5,11 +5,14 @@ package webui
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	_ "embed" // page de session embarquee
+	"encoding/base64"
 	"encoding/hex"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -246,16 +249,35 @@ func deny(w http.ResponseWriter, r *http.Request) {
 
 // setSecurityHeaders pose les en-tetes de defense en profondeur. La page ne
 // charge rien d'exterieur: la politique de contenu n'autorise que ses propres
-// scripts et styles en ligne, ses polices embarquees et ses appels a sa propre
-// API.
+// scripts et styles, ses polices embarquees et ses appels a sa propre API.
 func setSecurityHeaders(w http.ResponseWriter) {
 	h := w.Header()
-	h.Set("Content-Security-Policy",
-		"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "+
-			"connect-src 'self'; img-src 'self' data:; font-src 'self'; "+
-			"base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", contentPolicy)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
 	// Aucune adresse locale ne part vers les sites ouverts depuis la page.
 	h.Set("Referrer-Policy", "no-referrer")
+}
+
+// contentPolicy designe les scripts et les styles des pages par leur empreinte.
+// La page affiche du code et des textes venus de depots tiers: si l'un d'eux
+// echappait a l'echappement, le navigateur refuserait quand meme de l'executer.
+var contentPolicy = "default-src 'none'; script-src " + inlineHashes("script") +
+	"; style-src " + inlineHashes("style") +
+	"; connect-src 'self'; img-src 'self' data:; font-src 'self'; " +
+	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// inlineHashes rend les empreintes des blocs tag des pages embarquees. Elles se
+// calculent au demarrage: une page modifiee ne peut pas garder une empreinte
+// perimee.
+func inlineHashes(tag string) string {
+	block := regexp.MustCompile(`(?s)<` + tag + `>(.*?)</` + tag + `>`)
+	var out []string
+	for _, page := range [][]byte{indexHTML, sessionHTML} {
+		for _, m := range block.FindAllSubmatch(page, -1) {
+			sum := sha256.Sum256(m[1])
+			out = append(out, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'")
+		}
+	}
+	return strings.Join(out, " ")
 }
