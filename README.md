@@ -84,6 +84,9 @@ go install golang.org/x/vuln/cmd/govulncheck@latest
 go install github.com/securego/gosec/v2/cmd/gosec@latest
 ```
 
+Sur un Mac Intel, semgrep s'arrête à la 1.182, ses versions suivantes n'y sont plus
+fournies. `pipx install 'semgrep<1.183'` installe la dernière qui marche.
+
 ## Lancer
 
 `quaero` ouvre l'interface dans ton navigateur, sur
