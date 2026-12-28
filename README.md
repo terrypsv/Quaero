@@ -209,6 +209,10 @@ Le [guide](docs/GUIDE.md) détaille la lecture de la phrase, le classement, les
 outils d'analyse et la protection de l'interface. La
 [feuille de route](docs/ROADMAP.md) dit ce qui vient ensuite.
 
+Une faille de Quaero se signale en privé, voir [SECURITY.md](SECURITY.md). Le
+[modèle de menace](docs/modele-de-menace.md) dit ce que l'outil protège et ce qu'il
+ne couvre pas.
+
 ## Licence
 
 Logiciel propriétaire, tous droits réservés, voir [LICENSE](LICENSE).
