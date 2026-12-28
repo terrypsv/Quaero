@@ -11,7 +11,7 @@ import (
 // Ce qui est accepte devient une adresse passee a git: elle doit rester chez
 // GitHub, avec deux segments, sans rien d'une option.
 func FuzzParse(f *testing.F) {
-	for _, s := range []string{"a/b", "https://github.com/a/b.git", "git@github.com:a/b", "http://www.GitHub.com/a/b/", "-x/y", "a/..", "a/b?c", "https://github.com@evil/a/b"} {
+	for _, s := range []string{"a/b", "https://github.com/a/b.git", "git@github.com:a/b", "http://www.GitHub.com/a/b/", "-x/y", "a/..", "a/b?c", "a/bb.git.git", "a/bb.GIT", "https://github.com@evil/a/b"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
