@@ -25,7 +25,7 @@ import (
 
 // version is injected at build time from the git tag via -ldflags. An untagged
 // build says so rather than claiming a release number it does not carry.
-var version = "dev"
+var version = ""
 
 func main() {
 	addr := flag.String("addr", defaultAddr, "adresse d'ecoute")
@@ -44,9 +44,12 @@ func main() {
 	advisoryFinding := flag.String("finding", "", "avec -advisory: preparer le brouillon de signalement de ce constat")
 	advisoryOut := flag.String("advisory-out", "", "avec -advisory et -finding: ecrire le brouillon dans ce fichier")
 	flag.Parse()
+	if version == "" {
+		version = builtVersion()
+	}
 
 	if *showVersion {
-		fmt.Printf("quaero %s\n", version)
+		fmt.Println(versionLine())
 		return
 	}
 	if *forget {
@@ -173,7 +176,7 @@ func main() {
 	// avant la relance se manifeste dans les secondes qui suivent: il reprend,
 	// et aucun autre ne s'ouvre.
 	url := webui.SessionURL(open.shown, session)
-	fmt.Printf("quaero %s - %s\n", version, webui.URL(open.shown))
+	fmt.Printf("%s\n%s\n", versionLine(), webui.URL(open.shown))
 	if webui.ListensEverywhere(*addr) {
 		fmt.Fprintln(os.Stderr, "attention: ecoute sur toutes les interfaces. Le controle de l'hote ne s'applique plus, seul le jeton de session protege l'interface.")
 	}

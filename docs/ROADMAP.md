@@ -44,14 +44,19 @@
 - [ ] Validation d'usage réel sur des recherches quotidiennes
 - [x] Release multi-plateforme
 
-## v0.2.0 - recherche sémantique
+## Plus tard - recherche sémantique
 
 - [ ] Réordonnancement par embeddings, derrière une interface enfichable
 - [ ] Indexation locale des README des résultats, pour comparer le fond
 - [ ] Recherche par similarité: "comme tel dépôt, mais en rust"
 - [ ] Historique local des recherches, sans télémétrie
 
-## v0.3.0 - décision
+## v0.3.0 - santé en ligne de commande
+
+- [x] `-audit`, santé des dépôts trouvés pour une phrase, rapport au schéma
+      partagé
+
+## Plus tard - décision
 
 - [ ] Comparaison côte à côte de plusieurs candidats
 - [ ] Signaux de gouvernance: nombre de mainteneurs actifs, cadence des versions
@@ -167,6 +172,7 @@ de ce qui tient.
 - [x] Version des moteurs, fichiers lus et exclusions demandées par le dépôt,
       dans la page, l'export et la console
 - [x] Interface sous `quaero.localhost`, autre port quand Windows réserve le sien
+- [x] Installeurs pour Windows, macOS et Linux
 - [ ] Décisions de tri aussi sur les dépendances vulnérables
 - [ ] Bac à sable d'exécution pour analyser un dépôt tiers non fiable
 - [ ] En dernier recours seulement, tri assisté par un modèle de langage

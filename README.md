@@ -8,6 +8,10 @@ correspondent et dit lesquels sont encore entretenus. Il peut ensuite analyser
 le code d'un dépôt pour y repérer des failles, et préparer un signalement
 privé pour ses mainteneurs.
 
+<p align="center">
+  <img src="assets/capture.png" alt="Quaero, la phrase « pot de miel ssh en python », ce qu'il en a compris et les dépôts classés." width="720">
+</p>
+
 ## Ce qu'il fait
 
 **Chercher.** Une phrase suffit, en français ou en anglais, par exemple « un
@@ -35,18 +39,43 @@ l'envoies au mainteneur.
 - Pas de scan de masse. Chaque cible est choisie à la main.
 - Il n'écrit jamais dans un dépôt et ne transmet rien de ce qu'il analyse.
 
-## Démarrer
+## Installer
 
-1. Télécharge le binaire de ta plateforme dans les
-   [Releases](https://github.com/terrypsv/Quaero/releases), ou compile-le avec
-   `go build -o quaero ./cmd/quaero`.
-2. Lance `quaero`. L'interface s'ouvre dans ton navigateur.
-3. Facultatif. Sans jeton, GitHub limite la recherche à 10 requêtes par
-   minute. Un jeton sans aucune permission en donne 30, à enregistrer une fois
-   avec `quaero -save-token -`, qui le range dans le coffre du système.
+L'installeur compile Quaero depuis le clone et place la commande `quaero` dans
+le dossier `.local/bin` de ton profil, ou dans celui que donne la variable
+`QUAERO_BIN`. Il ne demande jamais de droits d'administration.
 
-Pour auditer, il faut git et les outils d'analyse. Un outil absent est signalé
-dans le rapport, jamais ignoré en silence.
+Il faut [Go](https://go.dev/dl/) 1.21 ou plus récent. Go télécharge lui-même la
+version exacte du projet et en vérifie l'empreinte. S'il manque, l'installeur le
+dit et s'arrête.
+
+Windows, dans PowerShell. Le dossier est ajouté au PATH de ton compte s'il y
+manque.
+
+```powershell
+git clone https://github.com/terrypsv/Quaero.git
+Set-Location Quaero
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer.ps1
+```
+
+macOS et Linux. Si le dossier manque au PATH, l'installeur le dit.
+
+```bash
+git clone https://github.com/terrypsv/Quaero.git
+cd Quaero
+./installer.sh
+```
+
+Avec `-Dev` sous Windows ou `--dev` ailleurs, la commande suit le clone et se
+recompile seule.
+
+Sans Go, un binaire par système est joint à chaque
+[publication](https://github.com/terrypsv/Quaero/releases), avec son empreinte
+dans `SHA256SUMS`.
+
+**Pour auditer,** il faut aussi git 2.39.1 ou plus récent et les outils
+d'analyse. Un outil absent est signalé dans le rapport, jamais ignoré en silence.
+La recherche s'en passe.
 
 ```text
 pipx install semgrep
@@ -54,6 +83,17 @@ go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
 go install golang.org/x/vuln/cmd/govulncheck@latest
 go install github.com/securego/gosec/v2/cmd/gosec@latest
 ```
+
+## Lancer
+
+`quaero` ouvre l'interface dans ton navigateur, sur
+`http://quaero.localhost:7777`.
+
+Facultatif. Sans jeton, GitHub limite la recherche à 10 requêtes par minute. Un
+jeton sans aucune permission en donne 30, à enregistrer une fois avec
+`quaero -save-token -`, qui le range dans le coffre du système. Sous Linux, ce
+coffre demande le paquet `libsecret-tools`, sinon le jeton reste dans un fichier
+lisible par toi seul.
 
 ## Utilisation
 
@@ -97,8 +137,7 @@ quaero -audit "scanner de ports en go"                    note 30 dépôts
 quaero -audit "scanner de ports en go" -audit-limit 10 -audit-json sante.json
 ```
 
-**Autres options.** L'interface s'ouvre sur `http://quaero.localhost:7777`.
-`-addr` change l'adresse d'écoute (127.0.0.1:7777 par défaut), `-no-browser` n'ouvre pas le navigateur, `-forget-token` oublie le
+**Autres options.** `-addr` change l'adresse d'écoute (127.0.0.1:7777 par défaut), `-no-browser` n'ouvre pas le navigateur, `-forget-token` oublie le
 jeton enregistré, `-version` affiche la version. `quaero -h` donne la liste
 complète.
 
@@ -116,6 +155,50 @@ avec un jeton qui peut le lire. Quaero essaie toujours d'abord sans
 identifiant, et ne sort le jeton que si GitHub le demande. Le code ne quitte
 pas ta machine. Seuls le nom et la version des dépendances partent vers la
 base publique OSV.
+
+## Mettre à jour
+
+Dans le clone, sous Windows puis ailleurs.
+
+```powershell
+git pull
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer.ps1
+```
+
+```bash
+git pull
+./installer.sh
+```
+
+Le [journal des versions](CHANGELOG.md) dit ce qui change.
+
+## Désinstaller
+
+`quaero -forget-token` oublie d'abord le jeton GitHub, s'il y en a un.
+
+```powershell
+quaero -forget-token
+Remove-Item "$env:USERPROFILE\.local\bin\quaero.*"
+```
+
+```bash
+quaero -forget-token
+rm ~/.local/bin/quaero
+```
+
+Les rapports et les décisions de tri restent dans le dossier `.quaero` de ton
+profil. Efface-le pour ne rien garder.
+
+## Compatibilité
+
+| Système | Validé sur |
+|---|---|
+| Windows | Windows 11 |
+| Linux | Debian 13, 64 bits |
+| macOS | macOS 26, Intel |
+
+macOS 13 est le minimum, imposé par Go. Des binaires ARM 64 bits sont publiés
+pour les trois systèmes. Ils n'ont pas été essayés sur une vraie machine.
 
 ## En savoir plus
 

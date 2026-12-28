@@ -29,6 +29,10 @@ jobs:
         run: |
           echo "Tag: ${GITHUB_REF_NAME}"
           test -n "${GITHUB_REF_NAME}"
+          # Les notes viennent du journal: une version sans sa section ne se
+          # publie pas.
+          awk -v titre="## ${GITHUB_REF_NAME#v} " 'index($0, titre) == 1 {lire=1; next} /^## /{lire=0} lire' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
 
       - name: verification
         run: |
@@ -66,5 +70,5 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
-            --generate-notes \
+            --notes-file notes.md \
             dist/*
