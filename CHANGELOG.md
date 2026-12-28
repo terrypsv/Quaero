@@ -1,6 +1,8 @@
 # Journal des versions
 
-## Non publié
+## 0.5.1 - 2026-12-28
+
+Correctifs de sécurité, à installer dès que possible.
 
 ### Sécurité
 
