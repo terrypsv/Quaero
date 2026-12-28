@@ -1,0 +1,85 @@
+# Copyright (c) 2026 Terry PASSAVE. Tous droits réservés.
+#
+# Les tests ordinaires relisent des sorties figées des moteurs. Ici, les vrais
+# moteurs passent sur un petit dépôt aux failles connues: un changement de format
+# se voit avant qu'un utilisateur ne reçoive un audit vide.
+#
+# Leur dernière version est prise exprès, c'est elle qu'installe le README. Rien
+# n'est à voler dans ce contrôle: jeton en lecture seule, aucun secret.
+name: moteurs
+
+on:
+  pull_request:
+    paths:
+      - 'internal/codescan/**'
+      - '.github/workflows/moteurs.yml'
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  moteurs:
+    name: moteurs ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: moteurs
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
+          pipx install semgrep
+
+      - name: essai
+        env:
+          PYTHONUTF8: 1
+        run: go test -tags moteurs -run TestVraisMoteurs -count=1 -v ./internal/codescan
+
+  # Chaque entrée venue de l'extérieur reçoit des données tirées au hasard. Une
+  # réduction bornée laisse le temps aux essais plutôt qu'au raccourcissement.
+  fuzzing:
+    name: fuzzing
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: cibles
+        run: |
+          echec=0; vues=0
+          while IFS=: read -r fichier ligne; do
+            cible=$(sed -E 's/^func (Fuzz[A-Za-z0-9]+).*/\1/' <<< "$ligne")
+            echo "== $cible"
+            vues=$((vues + 1))
+            go test "./$(dirname "$fichier")" -run '^$' -fuzz "^${cible}\$" \
+              -fuzztime 45s -fuzzminimizetime 20x < /dev/null || echec=1
+          done < <(grep -ro --include='*_test.go' '^func Fuzz[A-Za-z0-9]*' cmd internal)
+          test "$vues" -gt 0
+          exit $echec

@@ -142,13 +142,20 @@ func parsePEP440(v string) (pep440Key, bool) {
 	return k, true
 }
 
-// cmpPEP440 compare deux versions Python selon PEP 440, ou comme cmpVersion
-// si l'une ne s'y lit pas.
+// cmpPEP440 compare deux versions Python selon PEP 440. Une version qui ne s'y
+// lit pas passe avant toutes les autres, comme le faisait pip; deux entre elles
+// se comparent par cmpVersion. Melanger les deux regles rendrait un ordre qui se
+// contredit.
 func cmpPEP440(a, b string) int {
 	ka, oka := parsePEP440(a)
 	kb, okb := parsePEP440(b)
-	if !oka || !okb {
+	switch {
+	case !oka && !okb:
 		return cmpVersion(a, b)
+	case !oka:
+		return -1
+	case !okb:
+		return 1
 	}
 	cmp := func(x, y int) int {
 		switch {
@@ -406,7 +413,7 @@ func upgradeCommands(ecosystem, manifest, name, current, version string) []strin
 	dir := manifestDir(manifest)
 	// Le nom, les versions et le dossier viennent du depot analyse: une
 	// commande n'est ecrite que s'ils ne peuvent rien glisser dans un shell.
-	if !shellSafe(name) || !shellSafe(version) || !shellSafe(current) || !shellSafe(dir) {
+	if name == "" || version == "" || !shellSafe(name) || !shellSafe(version) || !shellSafe(current) || !shellSafe(dir) {
 		return nil
 	}
 	base := path.Base(path.Clean(manifest))
@@ -456,6 +463,11 @@ func goCommand(manifest, args string) string {
 var shellSafeRe = regexp.MustCompile(`^[A-Za-z0-9._@/+-]*$`)
 
 func shellSafe(s string) bool {
+	// PowerShell lit un @nom seul comme une variable et le retire de la
+	// commande; suivi d'une barre, c'est un nom de paquet.
+	if strings.HasPrefix(s, "@") && !strings.Contains(s, "/") {
+		return false
+	}
 	return shellSafeRe.MatchString(s) && !strings.HasPrefix(s, "-")
 }
 
