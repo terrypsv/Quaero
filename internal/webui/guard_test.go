@@ -6,6 +6,7 @@ package webui
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -225,5 +226,21 @@ func TestNewTokenAleatoire(t *testing.T) {
 	b, _ := NewToken()
 	if len(a) != 64 || a == b {
 		t.Errorf("jetons %q et %q: attendu 64 caracteres hexadecimaux, differents", a, b)
+	}
+}
+
+// Aucun script ni style n'est admis sans empreinte, et les pages n'ont rien qui
+// en demanderait: ni gestionnaire en ligne, ni attribut style, ni adresse
+// javascript, que cette politique bloquerait sans bruit.
+func TestPolitiqueSansCodeEnLigne(t *testing.T) {
+	csp := req("/", testAddr, testToken).Header().Get("Content-Security-Policy")
+	if strings.Contains(csp, "unsafe") || strings.Count(csp, "'sha256-") != 3 {
+		t.Errorf("CSP = %q, trois empreintes et rien d'autre attendus", csp)
+	}
+	inline := regexp.MustCompile(`(?i)<[a-z][^>]*\s(?:on[a-z]+|style)\s*=|javascript:|<script\s|<style\s`)
+	for name, page := range map[string][]byte{"index.html": indexHTML, "session.html": sessionHTML} {
+		if m := inline.Find(page); m != nil {
+			t.Errorf("%s: %q serait bloque par la politique", name, m)
+		}
 	}
 }
