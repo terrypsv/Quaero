@@ -72,3 +72,29 @@ jobs:
 
       - name: compilation
         run: go build ./...
+
+      # Les installeurs, essayes comme les lance un utilisateur, dans un dossier
+      # dont le nom porte une espace et un accent.
+      - name: installeurs
+        env:
+          NO_COLOR: 1
+        run: |
+          export QUAERO_BIN="$RUNNER_TEMP/essai é/bin"
+          if [ "$RUNNER_OS" = Windows ]; then
+            lancer() { powershell -NoProfile -ExecutionPolicy Bypass -File ./installer.ps1 "$@"; }
+            commande="$QUAERO_BIN/quaero.exe"; suivi="$QUAERO_BIN/quaero.cmd"
+            head -c 3 installer.ps1 | od -An -tx1 | grep -q 'ef bb bf'
+          else
+            bash -n installer.sh
+            lancer() { ./installer.sh "$@"; }
+            commande="$QUAERO_BIN/quaero"; suivi="$commande"
+            if sudo ./installer.sh; then echo "sudo accepte"; exit 1; fi
+          fi
+          if [ "$RUNNER_OS" = Linux ]; then shellcheck installer.sh; fi
+          lancer --help | grep -q 'installer'
+          if lancer --bidon; then echo "option inconnue acceptee"; exit 1; fi
+          lancer
+          "$commande" -version | grep -Eq '^Quaero [^ ]+ par Terry PASSAVE'
+          lancer --dev
+          test -f "$suivi"
+          if [ "$RUNNER_OS" != Windows ]; then "$suivi" -version | grep -q '^Quaero '; fi
