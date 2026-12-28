@@ -14,6 +14,8 @@
   empreinte. Un texte de dépôt mal neutralisé resterait inerte.
 - **Modèle de menace.** `docs/modele-de-menace.md` dit ce que Quaero protège, par
   quel moyen vérifié, et ce qu'il ne couvre pas.
+- **Signalement.** `SECURITY.md` dit comment signaler une faille de Quaero en
+  privé.
 
 ### Corrigé
 
