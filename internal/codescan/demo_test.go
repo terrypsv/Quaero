@@ -11,47 +11,7 @@ import (
 	"github.com/terrypsv/Quaero/internal/finding"
 )
 
-// demoFiles est un petit depot aux failles connues. Il n'existe que le temps d'un
-// test: versionne, son go.mod et son package-lock.json seraient pris pour des
-// dependances de Quaero.
-var demoFiles = map[string]string{
-	"go.mod": "module exemple.test/demo\n\ngo 1.21\n\nrequire golang.org/x/text v0.3.5\n",
-	"main.go": `package main
-
-import (
-	"crypto/md5"
-	"fmt"
-	"os"
-
-	"golang.org/x/text/language"
-)
-
-func main() {
-	fmt.Printf("%x\n", md5.Sum([]byte(os.Args[1])))
-	fmt.Println(language.Parse(os.Args[1]))
-}
-`,
-	"outil.py": `import subprocess
-import sys
-
-subprocess.call("ls " + sys.argv[1], shell=True)
-`,
-	"web/package.json": `{"name":"demo","version":"1.0.0","dependencies":{"lodash":"4.17.15"}}
-`,
-	"web/package-lock.json": `{
-  "name": "demo",
-  "version": "1.0.0",
-  "lockfileVersion": 3,
-  "requires": true,
-  "packages": {
-    "": {"name": "demo", "version": "1.0.0", "dependencies": {"lodash": "4.17.15"}},
-    "node_modules/lodash": {"version": "4.17.15", "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.15.tgz"}
-  }
-}
-`,
-}
-
-// demoWant est ce que chaque moteur doit y trouver, quelle que soit sa version:
+// demoWant est ce que chaque moteur doit trouver dans le depot de demonstration, quelle que soit sa version:
 // une partie de l'identifiant ou d'une reference, et le lieu.
 var demoWant = map[string]struct{ ref, where string }{
 	"semgrep":     {"subprocess-shell-true", "outil.py"},
