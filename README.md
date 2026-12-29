@@ -73,6 +73,18 @@ Sans Go, un binaire par système est joint à chaque
 [publication](https://github.com/terrypsv/Quaero/releases), avec son empreinte
 dans `SHA256SUMS`.
 
+À partir de la 0.5.2, GitHub signe chaque fichier publié. Avec
+[gh](https://cli.github.com), vérifie avant de lancer que le binaire vient bien
+de ce dépôt et de cette version, en mettant le nom du fichier et la version
+téléchargés.
+
+```text
+gh attestation verify quaero-windows-amd64.exe --repo terrypsv/Quaero --signer-workflow terrypsv/Quaero/.github/workflows/release.yml --source-ref refs/tags/v0.5.2
+```
+
+La commande échoue si le fichier a changé ou vient d'ailleurs. `quaero.cdx.json`
+donne l'inventaire des composants du binaire, au format CycloneDX.
+
 **Pour auditer,** il faut aussi git 2.39.1 ou plus récent et les outils
 d'analyse. Un outil absent est signalé dans le rapport, jamais ignoré en silence.
 La recherche s'en passe.

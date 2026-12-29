@@ -1,5 +1,17 @@
 # Journal des versions
 
+## Non publié
+
+### Sécurité
+
+- **Binaires signés.** GitHub certifie de quel dépôt, de quel commit et de quel
+  workflow vient chaque fichier publié, avec l'inventaire de ses composants. Le
+  README donne la commande qui le vérifie.
+- Le code se compile sans aucun droit d'écriture. Seule une étape qui n'exécute
+  rien du dépôt signe et publie.
+- Les binaires ne portent plus les chemins de la machine qui les a compilés.
+  Recompiler le même commit avec la même version de Go donne le même fichier.
+
 ## 0.5.1 - 2026-12-28
 
 Correctifs de sécurité, à installer dès que possible.
