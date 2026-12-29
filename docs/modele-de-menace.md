@@ -25,6 +25,7 @@ de l'interface, un moteur, un format importé ou exporté.
 - **Un rapport piégé**, reçu d'un tiers puis importé.
 - **Un autre programme du poste**, qui écoute sur un port voisin.
 - **Un paquet compromis** parmi les moteurs que l'utilisateur installe.
+- **Un faux binaire**, présenté comme une version de Quaero.
 
 Un attaquant qui agit déjà sous le compte de l'utilisateur n'est pas traité. Il
 lit les mêmes fichiers et peut remplacer le binaire.
@@ -104,7 +105,7 @@ Quaero pourrait servir à repérer des cibles. Ces choix le limitent.
 |--------|------------------|-------|
 | Les moteurs tournent avec les droits du compte. Une faille dans l'un d'eux, déclenchée par un dépôt hostile, donnerait ces droits | pour du code douteux, lancer Quaero dans une machine jetable | [issue 100](https://github.com/terrypsv/Quaero/issues/100) |
 | Les moteurs s'installent dans leur dernière version, et semgrep télécharge ses règles à chaque analyse | Go vérifie ses modules par la base publique de sommes de contrôle, rien d'équivalent pour les règles | [issue 104](https://github.com/terrypsv/Quaero/issues/104) |
-| Les binaires publiés ont une empreinte, mais pas de signature | installer depuis le code avec l'installeur du dépôt | [issue 112](https://github.com/terrypsv/Quaero/issues/112) |
+| Un binaire modifié ou venu d'ailleurs se lance si personne ne le vérifie | vérifier sa provenance comme le dit le README, ou installer depuis le code | accepté, les fichiers sont signés à partir de la 0.5.2 |
 | Avec `-addr 0.0.0.0`, le jeton et les résultats passent en clair sur le réseau | rester sur la boucle locale | accepté, le terminal prévient |
 | osv-scanner envoie le nom et la version des dépendances à OSV | analyser sans réseau un dépôt dont même cette liste est confidentielle | [issue 104](https://github.com/terrypsv/Quaero/issues/104) |
 | Un dossier local s'analyse sans durcissement | ajouter `-untrusted` si le code vient d'ailleurs | accepté, c'est le code de l'utilisateur |
