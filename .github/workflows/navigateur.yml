@@ -1,0 +1,46 @@
+# Copyright (c) 2026 Terry PASSAVE. Tous droits réservés.
+#
+# L'interface est ouverte dans un vrai navigateur et utilisée comme le ferait une
+# personne: recherche, audit, annulation, import, relance. Chrome est déjà
+# présent sur les machines de GitHub, rien n'est téléchargé.
+name: navigateur
+
+on:
+  pull_request:
+    paths:
+      - 'internal/**'
+      - '.github/workflows/navigateur.yml'
+  schedule:
+    - cron: '53 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  parcours:
+    name: navigateur ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: parcours
+        run: |
+          go vet -tags navigateur ./internal/webui
+          go test -tags navigateur -run Parcours -count=1 -v -timeout 10m ./internal/webui
