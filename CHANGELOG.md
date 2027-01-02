@@ -12,6 +12,11 @@
 - Les binaires ne portent plus les chemins de la machine qui les a compilés.
   Recompiler le même commit avec la même version de Go donne le même fichier.
 
+### Tests
+
+- Six parcours utilisent l'interface dans un vrai navigateur, sous Linux, macOS et
+  Windows, recherche, audit, annulation, import, relance et écran étroit.
+
 ## 0.5.1 - 2026-12-28
 
 Correctifs de sécurité, à installer dès que possible.
