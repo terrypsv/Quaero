@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -73,15 +72,20 @@ func selectScanners(dir string) []codescan.Scanner {
 }
 
 // runScan analyse le code d'un depot *local* et emet un rapport au schema
-// partage. Sans -scan-json, il affiche un resume lisible. Code 1 si au moins un
-// constat est en fail, 0 sinon, 2 en cas d'erreur.
+// partage. Sans -scan-json, il affiche un resume lisible. Code 0 quand l'analyse
+// va au bout, 2 en cas d'erreur. -scan-fail-on y ajoute le code 1 (voir gate.go).
 //
 // Rappel porte par l'outil lui-meme: les constats sortent en "review", jamais
 // confirmes. Confirmer une faille et la divulguer de facon coordonnee reste un
 // acte humain, hors de l'outil.
 //
 // distrust analyse un dossier local comme un depot tiers.
-func runScan(target, jsonPath string, timeout time.Duration, distrust bool) (int, error) {
+func runScan(target string, out scanOutput, timeout time.Duration, distrust bool) (int, error) {
+	// Une option mal ecrite se dit avant l'analyse, pas vingt minutes apres.
+	threshold, err := parseThreshold(out.failOn)
+	if err != nil {
+		return 2, err
+	}
 	// Ctrl+C arrete les moteurs puis laisse le nettoyage se faire: sans cela,
 	// le processus s'arreterait net et le clone resterait dans le temporaire.
 	ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
@@ -177,23 +181,15 @@ func runScan(target, jsonPath string, timeout time.Duration, distrust bool) (int
 	}
 	fmt.Println("Tous les constats sont a verifier manuellement avant toute declaration.")
 
-	if jsonPath != "" {
-		data, err := json.MarshalIndent(rep, "", "  ")
-		if err != nil {
-			return 2, err
-		}
-		// 0600: le rapport porte des chemins locaux et, pour -scan, le detail des
-		// failles du code analyse. Il n'a pas a etre lisible par les autres comptes.
-		if err := os.WriteFile(jsonPath, append(data, '\n'), 0o600); err != nil {
-			return 2, err
-		}
-		fmt.Fprintf(os.Stderr, "rapport ecrit dans %s\n", jsonPath)
+	g := judge(rep, threshold)
+	if err := out.write(rep, g.complete()); err != nil {
+		return 2, err
 	}
-
-	if fail > 0 {
-		return 1, nil
+	if threshold == "" {
+		return 0, nil
 	}
-	return 0, nil
+	fmt.Println(g.line())
+	return g.code(), nil
 }
 
 // muzzleReport porte les fichiers d'exclusion trouves dans la cible.

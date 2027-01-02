@@ -38,6 +38,8 @@ func main() {
 	auditLimit := flag.Int("audit-limit", 30, "avec -audit: nombre de depots a evaluer, 1000 au plus")
 	scanPath := flag.String("scan", "", "analyser le code d'un depot, puis quitter: un chemin local, ou un depot github (owner/repo ou URL github.com) a cloner")
 	scanJSON := flag.String("scan-json", "", "avec -scan: ecrire le rapport au schema partage dans ce fichier")
+	scanSARIF := flag.String("scan-sarif", "", "avec -scan: ecrire le rapport en SARIF 2.1.0 dans ce fichier, pour le code scanning de GitHub ou un editeur")
+	scanFailOn := flag.String("scan-fail-on", "", "avec -scan: sortir en 1 des qu'un constat atteint cette gravite (low, medium, high, critical), en 2 si un moteur n'a pas tourne")
 	scanTimeout := flag.Duration("scan-timeout", codescan.DefaultTimeout, "avec -scan: duree maximale accordee a chaque moteur (ex. 5m, 30m)")
 	untrusted := flag.Bool("untrusted", false, "avec -scan: traiter un dossier local comme un depot tiers (environnement durci, annotations d'exclusion ignorees)")
 	advisoryReport := flag.String("advisory", "", "lire un rapport ecrit par -scan-json et lister les constats a signaler, puis quitter")
@@ -51,6 +53,12 @@ func main() {
 	if *showVersion {
 		fmt.Println(versionLine())
 		return
+	}
+	// Sans -scan, ces options seraient ignorees et une CI resterait verte sans
+	// avoir rien analyse.
+	if *scanPath == "" && (*scanSARIF != "" || *scanFailOn != "") {
+		fmt.Fprintln(os.Stderr, "erreur: -scan-sarif et -scan-fail-on vont avec -scan")
+		os.Exit(2)
 	}
 	if *forget {
 		if err := github.ForgetToken(); err != nil {
@@ -82,7 +90,7 @@ func main() {
 		os.Exit(code)
 	}
 	if *scanPath != "" {
-		code, err := runScan(*scanPath, *scanJSON, *scanTimeout, *untrusted)
+		code, err := runScan(*scanPath, scanOutput{json: *scanJSON, sarif: *scanSARIF, failOn: *scanFailOn}, *scanTimeout, *untrusted)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "erreur: %v\n", err)
 		}

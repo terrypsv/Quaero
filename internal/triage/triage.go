@@ -471,6 +471,15 @@ func codeText(f finding.Finding, line int) string {
 	return strings.Join(strings.Fields(raw), " ")
 }
 
+// RuleID nomme ce qu'un constat releve: l'identifiant public d'une vulnerabilite
+// publiee, sinon la regle du moteur.
+func RuleID(f finding.Finding) string {
+	if _, id := publishedKey(f); id != "" {
+		return id
+	}
+	return rule(f)
+}
+
 // rule rend la regle qui a produit un constat de code: l'identifiant complet
 // de la regle semgrep, le code gosec, ou a defaut le titre.
 func rule(f finding.Finding) string {

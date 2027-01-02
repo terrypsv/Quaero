@@ -28,6 +28,9 @@ const (
 	SeverityCritical Severity = "critical"
 )
 
+// Above dit que s est plus grave que other.
+func (s Severity) Above(other Severity) bool { return s.rank() > other.rank() }
+
 func (s Severity) rank() int {
 	switch s {
 	case SeverityCritical:

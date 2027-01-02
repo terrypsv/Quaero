@@ -561,6 +561,37 @@ produit des **candidats**, pas des verdicts: confirmer une faille se fait sur
 une instance locale montée soi-même, et la déclarer passe par une divulgation
 coordonnée (GitHub Security Advisory). L'outil trie, l'opérateur décide.
 
+### En intégration continue
+
+Sans option, `-scan` sort en 0 dès que l'analyse va au bout, puisque chaque
+constat reste à vérifier. `-scan-fail-on` donne un seuil, `low`, `medium`, `high`
+ou `critical`, et change le code de sortie.
+
+| Code | Sens |
+|------|------|
+| 0 | tous les moteurs ont tourné, aucun constat n'atteint le seuil |
+| 1 | au moins un constat atteint le seuil |
+| 2 | un moteur est absent ou en panne, ou l'analyse a échoué |
+
+Un moteur absent ne donne jamais un résultat vert. Les constats rangés à part, dans
+des tests, des exemples, du code tiers ou des dépendances inutilisées, ne comptent
+pas, et la dernière ligne dit combien il y en a.
+
+`-scan-sarif` écrit le rapport au format SARIF 2.1.0, que lisent le code scanning
+de GitHub et les éditeurs. Chaque constat porte une empreinte qui ne dépend pas de
+son numéro de ligne, une alerte déjà vue reste donc la même quand du code est
+ajouté au-dessus. Ni le nom de la machine ni ses chemins n'y figurent.
+
+```yaml
+- run: quaero -scan . -scan-sarif quaero.sarif -scan-fail-on high
+- uses: github/codeql-action/upload-sarif@v4
+  if: always()
+  with:
+    sarif_file: quaero.sarif
+```
+
+Le travail a besoin du droit `security-events: write` pour l'envoi.
+
 ### Préparer un signalement
 
 `-advisory` lit un rapport écrit par `-scan-json`. Sans autre option, il liste

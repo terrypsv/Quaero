@@ -2,6 +2,14 @@
 
 ## Non publié
 
+### Ajouté
+
+- **En intégration continue.** `-scan-fail-on high` sort en 1 dès un constat grave,
+  et en 2 si un moteur n'a pas tourné, pour qu'une analyse incomplète ne passe
+  jamais pour un dépôt propre.
+- **SARIF.** `-scan-sarif` écrit le rapport pour le code scanning de GitHub et les
+  éditeurs, avec des empreintes stables et sans chemin de la machine.
+
 ### Sécurité
 
 - **Binaires signés.** GitHub certifie de quel dépôt, de quel commit et de quel
